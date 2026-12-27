@@ -84,7 +84,7 @@ pgvector = { version = "0.4", features = ["postgres"], optional = true }
 deadpool-postgres = { version = "0.14", optional = true }
 url = { version = "2.5", optional = true }
 glob = { version = "0.3", optional = true }
-rusqlite = { version = "0.31", optional = true, features = ["bundled"] }
+rusqlite = { version = "0.41", optional = true, features = ["bundled"] }
 toml = "0.8"
 
 # ONNX protobuf support
