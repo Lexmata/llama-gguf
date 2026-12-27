@@ -831,14 +831,12 @@ fn main() {
                 }
             };
 
-            #[cfg(not(feature = "rag"))]
-            let rag_url: Option<String> = None;
-
             if let Err(e) = run_server(
                 &model_path,
                 &host,
                 port,
                 cfg.generation.max_context_len,
+                #[cfg(feature = "rag")]
                 rag_url,
             ) {
                 eprintln!("Error: {}", e);
@@ -1082,7 +1080,7 @@ fn run_server(
     host: &str,
     port: u16,
     max_context_len: usize,
-    rag_database_url: Option<String>,
+    #[cfg(feature = "rag")] rag_database_url: Option<String>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let rt = tokio::runtime::Runtime::new()?;
     rt.block_on(async {
@@ -1105,19 +1103,19 @@ fn run_inference(
     prompt: Option<&str>,
     config: EngineConfig,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    if let Ok(gguf) = GgufFile::open(model_path) {
-        if let Some(arch_str) = gguf.data.get_string("general.architecture") {
-            let arch = llama_gguf::model::Architecture::from_gguf_str(arch_str);
-            if arch.is_encoder_only() {
-                eprintln!(
-                    "Note: {} is an encoder-only model ({}). Running embeddings instead of text generation.",
-                    model_path.rsplit('/').next().unwrap_or(model_path),
-                    arch.as_str()
-                );
-                eprintln!("Use `llama-gguf embed` for embedding extraction.\n");
-                let text = prompt.unwrap_or("Hello");
-                return run_embed(model_path, text, "json");
-            }
+    if let Ok(gguf) = GgufFile::open(model_path)
+        && let Some(arch_str) = gguf.data.get_string("general.architecture")
+    {
+        let arch = llama_gguf::model::Architecture::from_gguf_str(arch_str);
+        if arch.is_encoder_only() {
+            eprintln!(
+                "Note: {} is an encoder-only model ({}). Running embeddings instead of text generation.",
+                model_path.rsplit('/').next().unwrap_or(model_path),
+                arch.as_str()
+            );
+            eprintln!("Use `llama-gguf embed` for embedding extraction.\n");
+            let text = prompt.unwrap_or("Hello");
+            return run_embed(model_path, text, "json");
         }
     }
 
