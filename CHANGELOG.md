@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Dependencies with open security advisories updated, among them `rusqlite` 0.41 for the `rag-sqlite` feature
+- Unused `bincode`, `sha1` and `sha2` dependencies removed
+- `BetaAlphaProjection` boxes its projections
+
+### Fixed
+
+- On ARM, the TurboQuant sign-bit dot product counted the last 1 to 3 values four times
+- The `dx12` feature compiles again
+- x86-64 CPUs without AVX2 skipped the scaled-add and SiLU steps; they now run the scalar version
+
 ## [0.12.0] - 2026-03-05
 
 ### Added

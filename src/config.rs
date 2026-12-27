@@ -796,10 +796,22 @@ temperature = 0.3
     fn test_parse_kv_cache_type() {
         use crate::model::KVCacheType;
         assert_eq!(parse_kv_cache_type("f32"), KVCacheType::F32);
-        assert_eq!(parse_kv_cache_type("turboquant2"), KVCacheType::TurboQuantMSE { bits: 2 });
-        assert_eq!(parse_kv_cache_type("turboquant3"), KVCacheType::TurboQuantMSE { bits: 3 });
-        assert_eq!(parse_kv_cache_type("turboquant2-qjl"), KVCacheType::TurboQuantProd { bits: 2 });
-        assert_eq!(parse_kv_cache_type("turboquant3-qjl"), KVCacheType::TurboQuantProd { bits: 3 });
+        assert_eq!(
+            parse_kv_cache_type("turboquant2"),
+            KVCacheType::TurboQuantMSE { bits: 2 }
+        );
+        assert_eq!(
+            parse_kv_cache_type("turboquant3"),
+            KVCacheType::TurboQuantMSE { bits: 3 }
+        );
+        assert_eq!(
+            parse_kv_cache_type("turboquant2-qjl"),
+            KVCacheType::TurboQuantProd { bits: 2 }
+        );
+        assert_eq!(
+            parse_kv_cache_type("turboquant3-qjl"),
+            KVCacheType::TurboQuantProd { bits: 3 }
+        );
         assert_eq!(parse_kv_cache_type(""), KVCacheType::F32);
     }
 }

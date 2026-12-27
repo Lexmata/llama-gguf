@@ -47,11 +47,7 @@ impl PipelineExecutor {
     /// Takes the hidden state from the embedding layer, sends it through
     /// each shard's layers, and returns the final hidden state for
     /// norm + logits computation.
-    pub async fn forward(
-        &mut self,
-        hidden: &Tensor,
-        position: usize,
-    ) -> DistributedResult<Tensor> {
+    pub async fn forward(&mut self, hidden: &Tensor, position: usize) -> DistributedResult<Tensor> {
         let mut current_hidden = hidden.clone();
 
         for shard in &mut self.shards {

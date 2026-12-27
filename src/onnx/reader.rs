@@ -455,11 +455,7 @@ fn matmul_output_to_hf_name(output_name: &str) -> Option<String> {
     let path = output_name.strip_prefix('/')?;
 
     // Remove the /MatMul_output_N suffix
-    let path = if let Some(idx) = path.rfind("/MatMul") {
-        &path[..idx]
-    } else {
-        return None;
-    };
+    let path = &path[..path.rfind("/MatMul")?];
 
     // Convert slashes to dots: model/layers.0/self_attn/q_proj -> model.layers.0.self_attn.q_proj
     let hf_name = path.replace('/', ".");

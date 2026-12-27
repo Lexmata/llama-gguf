@@ -151,7 +151,10 @@ impl MoeRouter {
             let mut logits = vec![0.0f32; self.num_experts];
 
             for e in 0..self.num_experts {
-                logits[e] = simd::dot_f32(h_slice, &w_data[e * hidden_dim..e * hidden_dim + hidden_dim]);
+                logits[e] = simd::dot_f32(
+                    h_slice,
+                    &w_data[e * hidden_dim..e * hidden_dim + hidden_dim],
+                );
             }
 
             // Optionally normalize logits
@@ -165,7 +168,8 @@ impl MoeRouter {
             // Find top-k experts
             let mut indexed_logits: Vec<(usize, f32)> =
                 logits.iter().cloned().enumerate().collect();
-            indexed_logits.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+            indexed_logits
+                .sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
 
             let top_k_indices: Vec<usize> = indexed_logits[..self.top_k]
                 .iter()
@@ -384,10 +388,12 @@ impl MoeLayer {
                 };
 
                 // Run shared experts in parallel too
-                let shared_results: Vec<Vec<f32>> = self.shared_experts
+                let shared_results: Vec<Vec<f32>> = self
+                    .shared_experts
                     .par_iter()
                     .map(|expert| {
-                        let out = expert.forward(&token_input, backend)
+                        let out = expert
+                            .forward(&token_input, backend)
                             .expect("shared expert forward failed");
                         out.as_f32().unwrap().to_vec()
                     })

@@ -3,9 +3,9 @@
 //! Converts between the crate's `Tensor` type and the protobuf `TensorData`
 //! message for efficient network transfer of hidden states and model weights.
 
-use crate::tensor::{DType, Tensor};
-use super::proto::TensorData;
 use super::DistributedError;
+use super::proto::TensorData;
+use crate::tensor::{DType, Tensor};
 
 /// Encode a DType as a u32 for protobuf transfer.
 /// The discriminant order matches the DType enum definition.
@@ -81,9 +81,10 @@ pub fn u32_to_dtype(val: u32) -> Result<DType, DistributedError> {
         29 => Ok(DType::IQ1M),
         30 => Ok(DType::TQ1_0),
         31 => Ok(DType::TQ2_0),
-        other => Err(DistributedError::TensorTransfer(
-            format!("unknown dtype discriminant: {}", other),
-        )),
+        other => Err(DistributedError::TensorTransfer(format!(
+            "unknown dtype discriminant: {}",
+            other
+        ))),
     }
 }
 
@@ -121,13 +122,35 @@ mod tests {
     #[test]
     fn test_dtype_roundtrip() {
         let dtypes = [
-            DType::F32, DType::F16, DType::BF16, DType::F64,
-            DType::I8, DType::I16, DType::I32, DType::I64, DType::U8,
-            DType::Q4_0, DType::Q4_1, DType::Q5_0, DType::Q5_1,
-            DType::Q8_0, DType::Q8_1,
-            DType::Q2K, DType::Q3K, DType::Q4K, DType::Q5K, DType::Q6K, DType::Q8K,
-            DType::IQ2XXS, DType::IQ2XS, DType::IQ2S,
-            DType::IQ3XXS, DType::IQ3S, DType::IQ4XS, DType::IQ4NL, DType::IQ1S,
+            DType::F32,
+            DType::F16,
+            DType::BF16,
+            DType::F64,
+            DType::I8,
+            DType::I16,
+            DType::I32,
+            DType::I64,
+            DType::U8,
+            DType::Q4_0,
+            DType::Q4_1,
+            DType::Q5_0,
+            DType::Q5_1,
+            DType::Q8_0,
+            DType::Q8_1,
+            DType::Q2K,
+            DType::Q3K,
+            DType::Q4K,
+            DType::Q5K,
+            DType::Q6K,
+            DType::Q8K,
+            DType::IQ2XXS,
+            DType::IQ2XS,
+            DType::IQ2S,
+            DType::IQ3XXS,
+            DType::IQ3S,
+            DType::IQ4XS,
+            DType::IQ4NL,
+            DType::IQ1S,
         ];
 
         for dt in dtypes {

@@ -28,6 +28,8 @@ pub mod backend;
 #[cfg(feature = "client")]
 pub mod client;
 pub mod config;
+#[cfg(feature = "distributed")]
+pub mod distributed;
 pub mod engine;
 #[cfg(feature = "server")]
 pub mod engine_batched;
@@ -37,8 +39,6 @@ pub mod huggingface;
 pub mod model;
 #[cfg(feature = "onnx")]
 pub mod onnx;
-#[cfg(feature = "distributed")]
-pub mod distributed;
 pub mod rag;
 pub mod sampling;
 #[cfg(feature = "server")]
@@ -47,66 +47,125 @@ pub mod tensor;
 pub mod tokenizer;
 
 // Re-export main types
-pub use config::{Config, ConfigError};
-pub use engine::{ChatEngine, ChatTemplate, Engine, EngineConfig, EngineError};
-pub use backend::{default_backend, Backend, BackendError};
 pub use backend::tensor_parallel::{
     ShardingPlan, SingleDeviceTP, TPConfig, TensorParallel, merge_shards, shard_weight,
 };
+pub use backend::{Backend, BackendError, default_backend};
+pub use config::{Config, ConfigError};
+pub use engine::{ChatEngine, ChatTemplate, Engine, EngineConfig, EngineError};
 pub use gguf::{
-    GgufBuilder, GgufData, GgufFile, GgufReader, GgufWriter, TensorToWrite,
-    QuantizeOptions, QuantizeStats, quantize_model,
+    GgufBuilder, GgufData, GgufFile, GgufReader, GgufWriter, QuantizeOptions, QuantizeStats,
+    TensorToWrite, quantize_model,
 };
-pub use model::{
-    Architecture, InferenceContext, KVCache, LlamaModel, Model, ModelConfig, ModelError,
-    ModelLoader, load_llama_model,
-    // DeltaNet / SSM
-    AttentionLayer, DeltaNetConfig, DeltaNetLayer, DeltaNetState, RecurrentState,
-    // LoRA
-    LoraAdapter, LoraAdapters, LoraConfig,
-    // MoE
-    MoeConfig, MoeExpert, MoeLayer, MoeRouter, MoeStats,
-    // Speculative decoding
-    SpeculativeConfig, SpeculativeDecoder, SpeculativeMode, SpeculativeStats,
-    // Embeddings
-    EmbeddingConfig, EmbeddingError, EmbeddingExtractor, PoolingStrategy, TruncationStrategy,
-    cosine_similarity, dot_product, euclidean_distance, find_nearest,
-    // Prompt cache
-    CachedPrefix, PrefixId, PrefixSharing, PromptCache, PromptCacheConfig, PromptCacheStats,
-    // KV cache quantization
-    KVCacheFormat, QuantizedKVCache,
-    // Paged attention
-    BlockId, BlockTable, PageAllocator, PagedKVPool, PagedSequence, DEFAULT_BLOCK_SIZE,
-};
-pub use sampling::{
-    Grammar, GrammarSampler, GbnfGrammar, JsonGrammar, RegexGrammar,
-    MirostatConfig, Sampler, SamplerConfig,
-};
-pub use tensor::{DType, Tensor, TensorError, TensorStorage};
-pub use tokenizer::{Tokenizer, TokenizerError};
 #[cfg(feature = "huggingface")]
 pub use huggingface::{HfClient, HfError, HfFileInfo, format_bytes};
+pub use model::{
+    Architecture,
+    // DeltaNet / SSM
+    AttentionLayer,
+    // Paged attention
+    BlockId,
+    BlockTable,
+    // Prompt cache
+    CachedPrefix,
+    DEFAULT_BLOCK_SIZE,
+    DeltaNetConfig,
+    DeltaNetLayer,
+    DeltaNetState,
+    // Embeddings
+    EmbeddingConfig,
+    EmbeddingError,
+    EmbeddingExtractor,
+    InferenceContext,
+    KVCache,
+    // KV cache quantization
+    KVCacheFormat,
+    LlamaModel,
+    // LoRA
+    LoraAdapter,
+    LoraAdapters,
+    LoraConfig,
+    Model,
+    ModelConfig,
+    ModelError,
+    ModelLoader,
+    // MoE
+    MoeConfig,
+    MoeExpert,
+    MoeLayer,
+    MoeRouter,
+    MoeStats,
+    PageAllocator,
+    PagedKVPool,
+    PagedSequence,
+    PoolingStrategy,
+    PrefixId,
+    PrefixSharing,
+    PromptCache,
+    PromptCacheConfig,
+    PromptCacheStats,
+    QuantizedKVCache,
+    RecurrentState,
+    // Speculative decoding
+    SpeculativeConfig,
+    SpeculativeDecoder,
+    SpeculativeMode,
+    SpeculativeStats,
+    TruncationStrategy,
+    cosine_similarity,
+    dot_product,
+    euclidean_distance,
+    find_nearest,
+    load_llama_model,
+};
 #[cfg(feature = "onnx")]
 pub use onnx::{HfConfig, OnnxError, OnnxFile, OnnxMetadata, OnnxModelLoader, OnnxTensorInfo};
 #[cfg(feature = "rag")]
 pub use rag::{
-    RagConfig, RagStore, RagError, RagResult, Document, NewDocument, RagContextBuilder, TextChunker,
-    // Config types
-    IndexType, SearchType, DistanceMetric, DatabaseConfig, EmbeddingsConfig, SearchConfig,
-    // Knowledge base
-    KnowledgeBase, KnowledgeBaseBuilder, KnowledgeBaseConfig, DataSource, ChunkingStrategy,
-    RetrievalConfig, RetrievalResponse, RetrieveAndGenerateResponse, RetrievedChunk,
-    Citation, SourceLocation, IngestionResult,
+    ChunkingStrategy,
+    Citation,
+    DataSource,
+    DatabaseConfig,
+    DistanceMetric,
+    Document,
     // Embeddings
     EmbeddingGenerator,
+    EmbeddingsConfig,
+    // Config types
+    IndexType,
+    IngestionResult,
+    // Knowledge base
+    KnowledgeBase,
+    KnowledgeBaseBuilder,
+    KnowledgeBaseConfig,
     // Metadata filtering
     MetadataFilter,
+    NewDocument,
+    RagConfig,
+    RagContextBuilder,
+    RagError,
+    RagResult,
+    RagStore,
+    RetrievalConfig,
+    RetrievalResponse,
+    RetrieveAndGenerateResponse,
+    RetrievedChunk,
+    SearchConfig,
+    SearchType,
+    SourceLocation,
+    TextChunker,
 };
+pub use sampling::{
+    GbnfGrammar, Grammar, GrammarSampler, JsonGrammar, MirostatConfig, RegexGrammar, Sampler,
+    SamplerConfig,
+};
+pub use tensor::{DType, Tensor, TensorError, TensorStorage};
+pub use tokenizer::{Tokenizer, TokenizerError};
 
 #[cfg(feature = "rag-sqlite")]
 pub use rag::{
-    SqliteStore, SqliteConfig, SqliteDocument, SqliteNewDocument, SqliteMetadataFilter,
-    SqliteDistanceMetric,
+    SqliteConfig, SqliteDistanceMetric, SqliteDocument, SqliteMetadataFilter, SqliteNewDocument,
+    SqliteStore,
 };
 
 #[cfg(all(feature = "rag-sqlite", not(feature = "rag")))]

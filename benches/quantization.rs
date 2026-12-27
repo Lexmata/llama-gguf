@@ -6,22 +6,54 @@ use bytemuck::Zeroable;
 use criterion::{BenchmarkId, Criterion, Throughput, black_box, criterion_group, criterion_main};
 use llama_gguf::Backend;
 use llama_gguf::backend::cpu::CpuBackend;
-use llama_gguf::tensor::{DType, Tensor};
 use llama_gguf::tensor::quant::{
-    // Legacy blocks and dequant
-    BlockQ4_0, BlockQ4_1, BlockQ5_0, BlockQ5_1, BlockQ8_0, BlockQ8_1,
-    dequantize_q4_0, dequantize_q4_1, dequantize_q5_0, dequantize_q5_1,
-    dequantize_q8_0, dequantize_q8_1,
-    // K-quant blocks and dequant
-    BlockQ2K, BlockQ3K, BlockQ4K, BlockQ5K, BlockQ6K, BlockQ8K,
-    dequantize_q2_k, dequantize_q3_k, dequantize_q4_k, dequantize_q5_k,
-    dequantize_q6_k, dequantize_q8_k,
+    BlockIQ1M,
     // IQ blocks and dequant
-    BlockIQ1S, BlockIQ1M, BlockIQ2XXS, BlockIQ2XS, BlockIQ2S,
-    BlockIQ3XXS, BlockIQ3S, BlockIQ4XS, BlockIQ4NL,
-    dequantize_iq4_nl, dequantize_iq4_xs, dequantize_iq2_xxs, dequantize_iq2_xs,
-    dequantize_iq2_s, dequantize_iq3_xxs, dequantize_iq3_s, dequantize_iq1_s, dequantize_iq1_m,
+    BlockIQ1S,
+    BlockIQ2S,
+    BlockIQ2XS,
+    BlockIQ2XXS,
+    BlockIQ3S,
+    BlockIQ3XXS,
+    BlockIQ4NL,
+    BlockIQ4XS,
+    // K-quant blocks and dequant
+    BlockQ2K,
+    BlockQ3K,
+    // Legacy blocks and dequant
+    BlockQ4_0,
+    BlockQ4_1,
+    BlockQ4K,
+    BlockQ5_0,
+    BlockQ5_1,
+    BlockQ5K,
+    BlockQ6K,
+    BlockQ8_0,
+    BlockQ8_1,
+    BlockQ8K,
+    dequantize_iq1_m,
+    dequantize_iq1_s,
+    dequantize_iq2_s,
+    dequantize_iq2_xs,
+    dequantize_iq2_xxs,
+    dequantize_iq3_s,
+    dequantize_iq3_xxs,
+    dequantize_iq4_nl,
+    dequantize_iq4_xs,
+    dequantize_q2_k,
+    dequantize_q3_k,
+    dequantize_q4_0,
+    dequantize_q4_1,
+    dequantize_q4_k,
+    dequantize_q5_0,
+    dequantize_q5_1,
+    dequantize_q5_k,
+    dequantize_q6_k,
+    dequantize_q8_0,
+    dequantize_q8_1,
+    dequantize_q8_k,
 };
+use llama_gguf::tensor::{DType, Tensor};
 
 /// Benchmark tensor creation and basic operations
 fn tensor_creation(c: &mut Criterion) {

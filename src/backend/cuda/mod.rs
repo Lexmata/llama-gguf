@@ -207,7 +207,6 @@ fn launch_config_1d(n: usize, block_size: usize) -> LaunchConfig {
     }
 }
 
-
 #[cfg(feature = "cuda")]
 impl Backend for CudaBackend {
     fn name(&self) -> &str {
@@ -408,10 +407,10 @@ impl Backend for CudaBackend {
         };
 
         unsafe {
-            self.kernels.rms_norm_fused.clone().launch(
-                config,
-                (&x_gpu, &w_gpu, &mut out_gpu, eps, n as i32),
-            )
+            self.kernels
+                .rms_norm_fused
+                .clone()
+                .launch(config, (&x_gpu, &w_gpu, &mut out_gpu, eps, n as i32))
         }
         .map_err(|e| {
             BackendError::OperationFailed(format!("rms_norm_fused kernel failed: {}", e))
@@ -615,9 +614,7 @@ impl Backend for CudaBackend {
                             ),
                         )
                     }
-                    .map_err(|e| {
-                        BackendError::OperationFailed(format!("vec_mat kernel: {}", e))
-                    })?;
+                    .map_err(|e| BackendError::OperationFailed(format!("vec_mat kernel: {}", e)))?;
 
                     let result = self.from_device(&out_gpu)?;
                     out_data.copy_from_slice(&result);

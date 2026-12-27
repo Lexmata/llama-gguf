@@ -76,7 +76,10 @@ impl ContentExtractor {
 
         while i < n {
             // Try code block first (```...```)
-            if self.config.extract_code_blocks && i + 3 <= n && &chars[i..i + 3].iter().collect::<String>() == "```" {
+            if self.config.extract_code_blocks
+                && i + 3 <= n
+                && &chars[i..i + 3].iter().collect::<String>() == "```"
+            {
                 let (element, advance) = parse_code_block(&chars[i..], &source_uri);
                 elements.push(element);
                 i += advance;
@@ -84,7 +87,11 @@ impl ContentExtractor {
             }
 
             // Try image reference ![alt](url)
-            if self.config.extract_image_refs && i + 2 <= n && chars[i] == '!' && chars.get(i + 1) == Some(&'[') {
+            if self.config.extract_image_refs
+                && i + 2 <= n
+                && chars[i] == '!'
+                && chars.get(i + 1) == Some(&'[')
+            {
                 let (element, advance) = parse_image_ref(&chars[i..], &source_uri);
                 elements.push(element);
                 i += advance;
@@ -94,7 +101,11 @@ impl ContentExtractor {
             // Try table (lines with |...|)
             if self.config.extract_tables {
                 let line_start = i;
-                let line_end = chars[i..].iter().position(|&c| c == '\n').map(|p| i + p).unwrap_or(n);
+                let line_end = chars[i..]
+                    .iter()
+                    .position(|&c| c == '\n')
+                    .map(|p| i + p)
+                    .unwrap_or(n);
                 let line: String = chars[line_start..line_end].iter().collect();
                 if is_table_line(&line) {
                     let (table_lines, advance) = collect_table_lines(&chars[i..]);
@@ -112,7 +123,11 @@ impl ContentExtractor {
             let mut j = i;
             while j < n {
                 // Check for code block start
-                if j + 3 <= n && chars[j] == '`' && chars.get(j + 1) == Some(&'`') && chars.get(j + 2) == Some(&'`') {
+                if j + 3 <= n
+                    && chars[j] == '`'
+                    && chars.get(j + 1) == Some(&'`')
+                    && chars.get(j + 2) == Some(&'`')
+                {
                     break;
                 }
                 // Check for image start
@@ -133,7 +148,11 @@ impl ContentExtractor {
                 elements.push(ContentElement {
                     content_type: ContentType::Text,
                     text: trimmed.to_string(),
-                    source_uri: if source_uri.is_empty() { None } else { Some(source_uri.clone()) },
+                    source_uri: if source_uri.is_empty() {
+                        None
+                    } else {
+                        Some(source_uri.clone())
+                    },
                     metadata,
                 });
             }
@@ -159,7 +178,11 @@ impl ContentExtractor {
             vec![ContentElement {
                 content_type: ContentType::Text,
                 text: trimmed.to_string(),
-                source_uri: if source_uri.is_empty() { None } else { Some(source_uri.clone()) },
+                source_uri: if source_uri.is_empty() {
+                    None
+                } else {
+                    Some(source_uri.clone())
+                },
                 metadata,
             }]
         };
@@ -177,7 +200,9 @@ impl ContentExtractor {
         let has_image = text.contains("![") && text.contains("](");
         // "Other text" = content that isn't solely table, code block, or image
         let all_table = !text.trim().is_empty()
-            && text.lines().all(|l| l.trim().is_empty() || is_table_line(l));
+            && text
+                .lines()
+                .all(|l| l.trim().is_empty() || is_table_line(l));
         let solely_code_block = {
             let t = text.trim();
             t.starts_with("```") && t.ends_with("```") && t.matches("```").count() == 2
@@ -188,10 +213,18 @@ impl ContentExtractor {
             !text.trim().is_empty() && !all_table && !solely_code_block && !solely_image;
 
         let mut count = 0;
-        if has_table { count += 1; }
-        if has_code { count += 1; }
-        if has_image { count += 1; }
-        if has_other_text { count += 1; }
+        if has_table {
+            count += 1;
+        }
+        if has_code {
+            count += 1;
+        }
+        if has_image {
+            count += 1;
+        }
+        if has_other_text {
+            count += 1;
+        }
 
         if count > 1 {
             ContentType::Mixed
@@ -258,7 +291,11 @@ fn parse_code_block(chars: &[char], source_uri: &str) -> (ContentElement, usize)
     let element = ContentElement {
         content_type: ContentType::Code,
         text: content,
-        source_uri: if source_uri.is_empty() { None } else { Some(source_uri.to_string()) },
+        source_uri: if source_uri.is_empty() {
+            None
+        } else {
+            Some(source_uri.to_string())
+        },
         metadata,
     };
     (element, advance)
@@ -266,12 +303,15 @@ fn parse_code_block(chars: &[char], source_uri: &str) -> (ContentElement, usize)
 
 fn parse_image_ref(chars: &[char], source_uri: &str) -> (ContentElement, usize) {
     if chars.len() < 4 || chars[0] != '!' || chars[1] != '[' {
-        return (ContentElement {
-            content_type: ContentType::Image,
-            text: String::new(),
-            source_uri: None,
-            metadata: HashMap::new(),
-        }, 0);
+        return (
+            ContentElement {
+                content_type: ContentType::Image,
+                text: String::new(),
+                source_uri: None,
+                metadata: HashMap::new(),
+            },
+            0,
+        );
     }
     let mut i = 2;
     let mut alt = String::new();
@@ -280,21 +320,27 @@ fn parse_image_ref(chars: &[char], source_uri: &str) -> (ContentElement, usize) 
         i += 1;
     }
     if i >= chars.len() || chars[i] != ']' {
-        return (ContentElement {
-            content_type: ContentType::Image,
-            text: String::new(),
-            source_uri: None,
-            metadata: HashMap::new(),
-        }, 2);
+        return (
+            ContentElement {
+                content_type: ContentType::Image,
+                text: String::new(),
+                source_uri: None,
+                metadata: HashMap::new(),
+            },
+            2,
+        );
     }
     i += 1;
     if i >= chars.len() || chars[i] != '(' {
-        return (ContentElement {
-            content_type: ContentType::Image,
-            text: alt,
-            source_uri: None,
-            metadata: HashMap::new(),
-        }, i);
+        return (
+            ContentElement {
+                content_type: ContentType::Image,
+                text: alt,
+                source_uri: None,
+                metadata: HashMap::new(),
+            },
+            i,
+        );
     }
     i += 1;
     let url_start = i;
@@ -311,7 +357,11 @@ fn parse_image_ref(chars: &[char], source_uri: &str) -> (ContentElement, usize) 
     let element = ContentElement {
         content_type: ContentType::Image,
         text: url.clone(),
-        source_uri: if source_uri.is_empty() { None } else { Some(source_uri.to_string()) },
+        source_uri: if source_uri.is_empty() {
+            None
+        } else {
+            Some(source_uri.to_string())
+        },
         metadata,
     };
     (element, advance)
@@ -321,13 +371,21 @@ fn collect_table_lines(chars: &[char]) -> (Vec<String>, usize) {
     let mut lines = Vec::new();
     let mut i = 0;
     while i < chars.len() {
-        let line_end = chars[i..].iter().position(|&c| c == '\n').map(|p| i + p).unwrap_or(chars.len());
+        let line_end = chars[i..]
+            .iter()
+            .position(|&c| c == '\n')
+            .map(|p| i + p)
+            .unwrap_or(chars.len());
         let line: String = chars[i..line_end].iter().collect();
         if !is_table_line(&line) {
             break;
         }
         lines.push(line);
-        i = if line_end < chars.len() { line_end + 1 } else { line_end };
+        i = if line_end < chars.len() {
+            line_end + 1
+        } else {
+            line_end
+        };
     }
     let advance = i;
     (lines, advance)
@@ -347,7 +405,10 @@ fn parse_table(lines: &[String], source_uri: &str) -> (ContentElement, usize) {
     let table_text = lines.join("\n");
     let rows: Vec<&str> = lines.iter().map(|s| s.as_str()).collect();
     let row_count = rows.iter().filter(|l| !is_separator_line(l)).count();
-    let col_count = rows.first().map(|r| r.split('|').filter(|s| !s.trim().is_empty()).count()).unwrap_or(0);
+    let col_count = rows
+        .first()
+        .map(|r| r.split('|').filter(|s| !s.trim().is_empty()).count())
+        .unwrap_or(0);
     let header = rows.first().map(|r| r.to_string()).unwrap_or_default();
 
     let mut metadata = HashMap::new();
@@ -358,7 +419,11 @@ fn parse_table(lines: &[String], source_uri: &str) -> (ContentElement, usize) {
     let element = ContentElement {
         content_type: ContentType::Table,
         text: table_text,
-        source_uri: if source_uri.is_empty() { None } else { Some(source_uri.to_string()) },
+        source_uri: if source_uri.is_empty() {
+            None
+        } else {
+            Some(source_uri.to_string())
+        },
         metadata,
     };
     (element, 0)
@@ -402,8 +467,20 @@ mod tests {
         assert_eq!(doc.elements.len(), 1);
         assert_eq!(doc.elements[0].content_type, ContentType::Table);
         assert!(doc.elements[0].text.contains("|"));
-        assert_eq!(doc.elements[0].metadata.get("rows").and_then(|v| v.as_u64()), Some(2));
-        assert_eq!(doc.elements[0].metadata.get("cols").and_then(|v| v.as_u64()), Some(2));
+        assert_eq!(
+            doc.elements[0]
+                .metadata
+                .get("rows")
+                .and_then(|v| v.as_u64()),
+            Some(2)
+        );
+        assert_eq!(
+            doc.elements[0]
+                .metadata
+                .get("cols")
+                .and_then(|v| v.as_u64()),
+            Some(2)
+        );
     }
 
     #[test]
@@ -417,8 +494,20 @@ def hello():
         assert_eq!(doc.elements.len(), 1);
         assert_eq!(doc.elements[0].content_type, ContentType::Code);
         assert!(doc.elements[0].text.contains("def hello"));
-        assert_eq!(doc.elements[0].metadata.get("language").and_then(|v| v.as_str()), Some("python"));
-        assert_eq!(doc.elements[0].metadata.get("line_count").and_then(|v| v.as_u64()), Some(2));
+        assert_eq!(
+            doc.elements[0]
+                .metadata
+                .get("language")
+                .and_then(|v| v.as_str()),
+            Some("python")
+        );
+        assert_eq!(
+            doc.elements[0]
+                .metadata
+                .get("line_count")
+                .and_then(|v| v.as_u64()),
+            Some(2)
+        );
     }
 
     #[test]
@@ -429,8 +518,17 @@ def hello():
         assert_eq!(doc.elements.len(), 1);
         assert_eq!(doc.elements[0].content_type, ContentType::Image);
         assert_eq!(doc.elements[0].text, "https://example.com/image.png");
-        assert_eq!(doc.elements[0].metadata.get("alt_text").and_then(|v| v.as_str()), Some("alt text"));
-        assert_eq!(doc.elements[0].metadata.get("url").and_then(|v| v.as_str()), Some("https://example.com/image.png"));
+        assert_eq!(
+            doc.elements[0]
+                .metadata
+                .get("alt_text")
+                .and_then(|v| v.as_str()),
+            Some("alt text")
+        );
+        assert_eq!(
+            doc.elements[0].metadata.get("url").and_then(|v| v.as_str()),
+            Some("https://example.com/image.png")
+        );
     }
 
     #[test]
@@ -459,11 +557,26 @@ More text."#;
 
     #[test]
     fn test_detect_content_type() {
-        assert_eq!(ContentExtractor::detect_content_type("plain text"), ContentType::Text);
-        assert_eq!(ContentExtractor::detect_content_type("|a|b|\n|---|\n|1|2|"), ContentType::Table);
-        assert_eq!(ContentExtractor::detect_content_type("```\ncode\n```"), ContentType::Code);
-        assert_eq!(ContentExtractor::detect_content_type("![x](y)"), ContentType::Image);
-        assert_eq!(ContentExtractor::detect_content_type("text\n|a|b|\n```x```"), ContentType::Mixed);
+        assert_eq!(
+            ContentExtractor::detect_content_type("plain text"),
+            ContentType::Text
+        );
+        assert_eq!(
+            ContentExtractor::detect_content_type("|a|b|\n|---|\n|1|2|"),
+            ContentType::Table
+        );
+        assert_eq!(
+            ContentExtractor::detect_content_type("```\ncode\n```"),
+            ContentType::Code
+        );
+        assert_eq!(
+            ContentExtractor::detect_content_type("![x](y)"),
+            ContentType::Image
+        );
+        assert_eq!(
+            ContentExtractor::detect_content_type("text\n|a|b|\n```x```"),
+            ContentType::Mixed
+        );
     }
 
     #[test]

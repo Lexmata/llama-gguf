@@ -6,8 +6,8 @@
 //!
 //! Reference: "Quantized Johnson-Lindenstrauss" (AAAI 2025, arxiv 2406.03482)
 
-use rand::rngs::StdRng;
 use rand::SeedableRng;
+use rand::rngs::StdRng;
 use rand_distr::{Distribution, StandardNormal};
 
 /// QJL projector: generates a d×d Gaussian projection matrix on the fly
@@ -35,7 +35,7 @@ impl QjlProjector {
         assert_eq!(x.len(), self.dim);
 
         let norm = l2_norm(x);
-        let words_needed = (self.dim + 63) / 64;
+        let words_needed = self.dim.div_ceil(64);
         let mut bits = vec![0u64; words_needed];
 
         let mut rng = StdRng::seed_from_u64(self.seed);
@@ -44,9 +44,9 @@ impl QjlProjector {
         // and store sign(z_i).
         for i in 0..self.dim {
             let mut dot = 0.0f32;
-            for j in 0..self.dim {
+            for &x_j in x {
                 let s_ij: f32 = StandardNormal.sample(&mut rng);
-                dot += s_ij * x[j];
+                dot += s_ij * x_j;
             }
             if dot >= 0.0 {
                 bits[i / 64] |= 1u64 << (i % 64);
@@ -73,9 +73,9 @@ impl QjlProjector {
         for i in 0..self.dim {
             // Recompute S[i] · query (same row i as in compress)
             let mut proj_q = 0.0f32;
-            for j in 0..self.dim {
+            for &q_j in query {
                 let s_ij: f32 = StandardNormal.sample(&mut rng);
-                proj_q += s_ij * query[j];
+                proj_q += s_ij * q_j;
             }
             let sign = if (key_bits[i / 64] >> (i % 64)) & 1 == 1 {
                 1.0f32
@@ -97,13 +97,13 @@ impl QjlProjector {
         let mut projected = vec![0.0f32; self.dim];
         let mut rng = StdRng::seed_from_u64(self.seed);
 
-        for i in 0..self.dim {
+        for proj in &mut projected {
             let mut dot = 0.0f32;
-            for j in 0..self.dim {
+            for &q_j in query {
                 let s_ij: f32 = StandardNormal.sample(&mut rng);
-                dot += s_ij * query[j];
+                dot += s_ij * q_j;
             }
-            projected[i] = dot;
+            *proj = dot;
         }
 
         projected
@@ -122,13 +122,14 @@ impl QjlProjector {
         assert_eq!(projected_query.len(), self.dim);
 
         let coeff = std::f32::consts::FRAC_PI_2.sqrt() / (self.dim as f32);
-        let sum = crate::backend::cpu::simd::dot_with_sign_bits_fast(projected_query, key_bits, self.dim);
+        let sum =
+            crate::backend::cpu::simd::dot_with_sign_bits_fast(projected_query, key_bits, self.dim);
         coeff * key_norm * sum
     }
 
     /// Number of u64 words needed to store sign bits for one vector.
     pub fn packed_words(&self) -> usize {
-        (self.dim + 63) / 64
+        self.dim.div_ceil(64)
     }
 
     /// Dimension of vectors this projector handles.
@@ -154,11 +155,14 @@ pub fn dot_with_sign_bits(values: &[f32], bits: &[u64], count: usize) -> f32 {
     let full_words = count / 64;
     let remainder = count % 64;
 
-    for word_idx in 0..full_words {
-        let word = bits[word_idx];
+    for (word_idx, &word) in bits[..full_words].iter().enumerate() {
         let base = word_idx * 64;
         for bit in 0..64 {
-            let sign = if (word >> bit) & 1 == 1 { 1.0f32 } else { -1.0f32 };
+            let sign = if (word >> bit) & 1 == 1 {
+                1.0f32
+            } else {
+                -1.0f32
+            };
             sum += values[base + bit] * sign;
         }
     }
@@ -167,7 +171,11 @@ pub fn dot_with_sign_bits(values: &[f32], bits: &[u64], count: usize) -> f32 {
         let word = bits[full_words];
         let base = full_words * 64;
         for bit in 0..remainder {
-            let sign = if (word >> bit) & 1 == 1 { 1.0f32 } else { -1.0f32 };
+            let sign = if (word >> bit) & 1 == 1 {
+                1.0f32
+            } else {
+                -1.0f32
+            };
             sum += values[base + bit] * sign;
         }
     }

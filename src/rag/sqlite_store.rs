@@ -11,10 +11,10 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use bytemuck;
-use rand::rngs::StdRng;
 use rand::Rng;
 use rand::SeedableRng;
-use rusqlite::{params, Connection};
+use rand::rngs::StdRng;
+use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
 use super::{RagError, RagResult};
@@ -46,11 +46,7 @@ fn inner_product(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
-fn compute_score(
-    a: &[f32],
-    b: &[f32],
-    metric: SqliteDistanceMetric,
-) -> f32 {
+fn compute_score(a: &[f32], b: &[f32], metric: SqliteDistanceMetric) -> f32 {
     match metric {
         SqliteDistanceMetric::Cosine => cosine_similarity(a, b),
         SqliteDistanceMetric::L2 => {
@@ -276,17 +272,29 @@ impl SqliteMetadataFilter {
             Self::Eq { field, value } => {
                 let field = validate_field(field)?;
                 params.push(json_value_to_rusqlite(value));
-                Ok(format!("{} = ?{}", json_path(field), param_offset + params.len()))
+                Ok(format!(
+                    "{} = ?{}",
+                    json_path(field),
+                    param_offset + params.len()
+                ))
             }
             Self::Ne { field, value } => {
                 let field = validate_field(field)?;
                 params.push(json_value_to_rusqlite(value));
-                Ok(format!("{} != ?{}", json_path(field), param_offset + params.len()))
+                Ok(format!(
+                    "{} != ?{}",
+                    json_path(field),
+                    param_offset + params.len()
+                ))
             }
             Self::Contains { field, value } => {
                 let field = validate_field(field)?;
                 params.push(rusqlite::types::Value::Text(format!("%{}%", value)));
-                Ok(format!("{} LIKE ?{}", json_path(field), param_offset + params.len()))
+                Ok(format!(
+                    "{} LIKE ?{}",
+                    json_path(field),
+                    param_offset + params.len()
+                ))
             }
             Self::Exists { field } => {
                 let field = validate_field(field)?;
@@ -409,11 +417,14 @@ impl HnswIndex {
         for l in (level + 1..=self.max_level).rev() {
             loop {
                 let curr_node = &self.nodes[curr];
-                let neighbors = &curr_node.neighbors[l.min(curr_node.neighbors.len().saturating_sub(1))];
+                let neighbors =
+                    &curr_node.neighbors[l.min(curr_node.neighbors.len().saturating_sub(1))];
                 let mut next = curr;
                 let mut best_d = self.distance(&self.nodes[curr].embedding, &embedding);
                 for &nid in neighbors {
-                    let Some(&n) = self.id_to_idx.get(&nid) else { continue };
+                    let Some(&n) = self.id_to_idx.get(&nid) else {
+                        continue;
+                    };
                     if self.deleted.contains(&self.nodes[n].id) {
                         continue;
                     }
@@ -431,7 +442,8 @@ impl HnswIndex {
         }
 
         for l in (0..=level).rev() {
-            let mut candidates: Vec<(usize, f32)> = vec![(curr, self.distance(&self.nodes[curr].embedding, &embedding))];
+            let mut candidates: Vec<(usize, f32)> =
+                vec![(curr, self.distance(&self.nodes[curr].embedding, &embedding))];
             let mut visited = HashSet::new();
             visited.insert(curr);
 
@@ -441,9 +453,15 @@ impl HnswIndex {
                 let mut new_candidates = Vec::new();
                 for (cand_idx, _) in &candidates.clone() {
                     let cand_node = &self.nodes[*cand_idx];
-                    let layer_neighbors = cand_node.neighbors.get(l).map(|v| v.as_slice()).unwrap_or(&[]);
+                    let layer_neighbors = cand_node
+                        .neighbors
+                        .get(l)
+                        .map(|v| v.as_slice())
+                        .unwrap_or(&[]);
                     for &nid in layer_neighbors {
-                        let Some(&n) = self.id_to_idx.get(&nid) else { continue };
+                        let Some(&n) = self.id_to_idx.get(&nid) else {
+                            continue;
+                        };
                         if self.deleted.contains(&self.nodes[n].id) {
                             continue;
                         }
@@ -455,7 +473,8 @@ impl HnswIndex {
                     }
                 }
                 candidates.extend(new_candidates);
-                candidates.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+                candidates
+                    .sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
                 candidates.truncate(self.ef_construction);
                 if !changed {
                     break;
@@ -463,11 +482,7 @@ impl HnswIndex {
                 to_add = to_add.saturating_sub(1);
             }
 
-            let nearest: Vec<usize> = candidates
-                .iter()
-                .take(self.m)
-                .map(|(i, _)| *i)
-                .collect();
+            let nearest: Vec<usize> = candidates.iter().take(self.m).map(|(i, _)| *i).collect();
 
             for n in &nearest {
                 if let Some(neighbors_at_l) = self.nodes[*n].neighbors.get_mut(l) {
@@ -503,7 +518,11 @@ impl HnswIndex {
         for l in (1..=self.max_level).rev() {
             loop {
                 let curr_node = &self.nodes[curr];
-                let layer = curr_node.neighbors.get(l).map(|v| v.as_slice()).unwrap_or(&[]);
+                let layer = curr_node
+                    .neighbors
+                    .get(l)
+                    .map(|v| v.as_slice())
+                    .unwrap_or(&[]);
                 let mut next = curr;
                 let mut best_d = self.distance(&curr_node.embedding, query);
                 for &nid in layer {
@@ -535,7 +554,11 @@ impl HnswIndex {
             let mut new_candidates = Vec::new();
             for (cand_idx, _) in candidates.clone() {
                 let cand_node = &self.nodes[cand_idx];
-                let layer0 = cand_node.neighbors.get(0).map(|v| v.as_slice()).unwrap_or(&[]);
+                let layer0 = cand_node
+                    .neighbors
+                    .get(0)
+                    .map(|v| v.as_slice())
+                    .unwrap_or(&[]);
                 for &nid in layer0 {
                     if self.deleted.contains(&nid) {
                         continue;
@@ -590,17 +613,13 @@ impl HnswIndex {
             config.distance_metric,
         );
 
-        let query = format!(
-            "SELECT id, embedding FROM {}",
-            config.table_name
-        );
-        let mut stmt = conn.prepare(&query).map_err(|e| RagError::QueryFailed(e.to_string()))?;
+        let query = format!("SELECT id, embedding FROM {}", config.table_name);
+        let mut stmt = conn
+            .prepare(&query)
+            .map_err(|e| RagError::QueryFailed(e.to_string()))?;
         let rows = stmt
             .query_map([], |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, Vec<u8>>(1)?,
-                ))
+                Ok((row.get::<_, i64>(0)?, row.get::<_, Vec<u8>>(1)?))
             })
             .map_err(|e| RagError::QueryFailed(e.to_string()))?;
 
@@ -681,7 +700,9 @@ impl SqliteStore {
         let metadata_str = doc
             .metadata
             .as_ref()
-            .map(|m| serde_json::to_string(m).map_err(|e| RagError::SerializationError(e.to_string())))
+            .map(|m| {
+                serde_json::to_string(m).map_err(|e| RagError::SerializationError(e.to_string()))
+            })
             .transpose()?
             .unwrap_or_default();
 
@@ -769,9 +790,7 @@ impl SqliteStore {
 
         let query = format!(
             "SELECT id, content, metadata FROM {} WHERE id IN ({}){}",
-            self.config.table_name,
-            placeholders,
-            filter_clause
+            self.config.table_name, placeholders, filter_clause
         );
 
         let mut stmt = self
@@ -796,7 +815,8 @@ impl SqliteStore {
 
         let mut docs = Vec::new();
         for row in rows {
-            let (id, content, metadata_str) = row.map_err(|e| RagError::QueryFailed(e.to_string()))?;
+            let (id, content, metadata_str) =
+                row.map_err(|e| RagError::QueryFailed(e.to_string()))?;
             let metadata = metadata_str.and_then(|s| serde_json::from_str(s.as_str()).ok());
             let score = score_map.get(&id).copied();
             docs.push(SqliteDocument {
@@ -831,8 +851,7 @@ impl SqliteStore {
 
         let query = format!(
             "SELECT id, content, embedding, metadata FROM {}{}",
-            self.config.table_name,
-            filter_clause
+            self.config.table_name, filter_clause
         );
 
         let mut stmt = self
@@ -840,9 +859,7 @@ impl SqliteStore {
             .prepare(&query)
             .map_err(|e| RagError::QueryFailed(e.to_string()))?;
 
-        let param_iter = filter_params
-            .iter()
-            .map(|p| p as &dyn rusqlite::ToSql);
+        let param_iter = filter_params.iter().map(|p| p as &dyn rusqlite::ToSql);
         let rows = stmt
             .query_map(rusqlite::params_from_iter(param_iter), |row| {
                 Ok((
@@ -899,7 +916,8 @@ impl SqliteStore {
             .map_err(|e| RagError::QueryFailed(e.to_string()))?;
 
         if let Some(row) = rows.next() {
-            let (doc_id, content, metadata_str) = row.map_err(|e| RagError::QueryFailed(e.to_string()))?;
+            let (doc_id, content, metadata_str) =
+                row.map_err(|e| RagError::QueryFailed(e.to_string()))?;
             let metadata = metadata_str.and_then(|s| serde_json::from_str(s.as_str()).ok());
             Ok(Some(SqliteDocument {
                 id: doc_id,

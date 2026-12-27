@@ -8,12 +8,12 @@ pub mod cpu;
 pub mod cuda;
 pub mod dx12;
 mod error;
-pub mod tensor_parallel;
-pub mod metal;
-#[cfg(feature = "vulkan")]
-pub mod vulkan;
 #[cfg(feature = "hailo")]
 pub mod hailo;
+pub mod metal;
+pub mod tensor_parallel;
+#[cfg(feature = "vulkan")]
+pub mod vulkan;
 
 pub use error::BackendError;
 
@@ -326,9 +326,7 @@ impl<T: GpuInference + 'static> crate::model::Model for GpuModelWrapper<T> {
         ctx: &mut crate::model::InferenceContext,
     ) -> crate::model::ModelResult<crate::tensor::Tensor> {
         let mut gpu = self.gpu.lock().map_err(|e| {
-            crate::model::ModelError::ConfigError(format!(
-                "GPU inference lock poisoned: {}", e
-            ))
+            crate::model::ModelError::ConfigError(format!("GPU inference lock poisoned: {}", e))
         })?;
 
         if ctx.position == 0 && gpu.position() > 0 {
@@ -350,8 +348,7 @@ impl<T: GpuInference + 'static> crate::model::Model for GpuModelWrapper<T> {
         ctx.position += tokens.len();
         ctx.kv_cache.seq_len = ctx.position;
 
-        crate::tensor::Tensor::from_f32(&logits_vec, vec![logits_vec.len()])
-            .map_err(|e| e.into())
+        crate::tensor::Tensor::from_f32(&logits_vec, vec![logits_vec.len()]).map_err(|e| e.into())
     }
 
     fn config(&self) -> &crate::model::ModelConfig {

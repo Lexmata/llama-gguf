@@ -38,11 +38,7 @@ pub struct BertLayer {
 
 impl BertLayer {
     /// Bidirectional self-attention forward pass (no causal mask)
-    pub fn forward(
-        &self,
-        hiddens: &[Tensor],
-        backend: &dyn Backend,
-    ) -> ModelResult<Vec<Tensor>> {
+    pub fn forward(&self, hiddens: &[Tensor], backend: &dyn Backend) -> ModelResult<Vec<Tensor>> {
         let seq_len = hiddens.len();
         let hidden_size = hiddens[0].shape()[0];
 
@@ -227,7 +223,7 @@ impl BertModel {
             let mut h = emb_data[src..src + hidden_size].to_vec();
 
             // Add position embedding
-            if let Some(ref pos) = pos_data {
+            if let Some(pos) = pos_data {
                 let pos_src = i * hidden_size;
                 if pos_src + hidden_size <= pos.len() {
                     for (j, val) in h.iter_mut().enumerate() {
@@ -237,7 +233,7 @@ impl BertModel {
             }
 
             // Add token type embedding (segment 0 for now)
-            if let Some(ref type_emb) = type_data {
+            if let Some(type_emb) = type_data {
                 for (j, val) in h.iter_mut().enumerate().take(hidden_size) {
                     if j < type_emb.len() {
                         *val += type_emb[j]; // segment 0

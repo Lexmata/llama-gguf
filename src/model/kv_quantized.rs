@@ -67,12 +67,8 @@ impl QuantizedKVCache {
         let bytes_per_element = format.bytes_per_element();
         let layer_bytes = elements_per_layer * bytes_per_element;
 
-        let k_data: Vec<Vec<u8>> = (0..num_layers)
-            .map(|_| vec![0u8; layer_bytes])
-            .collect();
-        let v_data: Vec<Vec<u8>> = (0..num_layers)
-            .map(|_| vec![0u8; layer_bytes])
-            .collect();
+        let k_data: Vec<Vec<u8>> = (0..num_layers).map(|_| vec![0u8; layer_bytes]).collect();
+        let v_data: Vec<Vec<u8>> = (0..num_layers).map(|_| vec![0u8; layer_bytes]).collect();
 
         let scales_per_layer = if format.uses_scales() {
             num_kv_heads * max_seq_len
@@ -140,13 +136,7 @@ impl QuantizedKVCache {
     /// Write quantized K/V for one position
     ///
     /// `k_data` and `v_data` are `[num_kv_heads * head_dim]` each
-    pub fn write_kv(
-        &mut self,
-        layer: usize,
-        pos: usize,
-        k_data: &[f32],
-        v_data: &[f32],
-    ) {
+    pub fn write_kv(&mut self, layer: usize, pos: usize, k_data: &[f32], v_data: &[f32]) {
         assert!(layer < self.num_layers);
         assert!(pos < self.max_seq_len);
         assert_eq!(k_data.len(), self.num_kv_heads * self.head_dim);
@@ -161,22 +151,20 @@ impl QuantizedKVCache {
             let k_head = &k_data[head_start..head_end];
             let v_head = &v_data[head_start..head_end];
 
-            let k_offset = (head * self.max_seq_len + pos) * self.head_dim
-                * self.format.bytes_per_element();
-            let v_offset = (head * self.max_seq_len + pos) * self.head_dim
-                * self.format.bytes_per_element();
+            let k_offset =
+                (head * self.max_seq_len + pos) * self.head_dim * self.format.bytes_per_element();
+            let v_offset =
+                (head * self.max_seq_len + pos) * self.head_dim * self.format.bytes_per_element();
 
             match self.format {
                 KVCacheFormat::F32 => {
                     for (i, &val) in k_head.iter().enumerate() {
                         let bytes = val.to_le_bytes();
-                        k_layer[k_offset + i * 4..k_offset + (i + 1) * 4]
-                            .copy_from_slice(&bytes);
+                        k_layer[k_offset + i * 4..k_offset + (i + 1) * 4].copy_from_slice(&bytes);
                     }
                     for (i, &val) in v_head.iter().enumerate() {
                         let bytes = val.to_le_bytes();
-                        v_layer[v_offset + i * 4..v_offset + (i + 1) * 4]
-                            .copy_from_slice(&bytes);
+                        v_layer[v_offset + i * 4..v_offset + (i + 1) * 4].copy_from_slice(&bytes);
                     }
                 }
                 KVCacheFormat::Int8 => {
@@ -246,9 +234,7 @@ impl QuantizedKVCache {
                     KVCacheFormat::F32 => {
                         let byte_offset = offset + d * 4;
                         f32::from_le_bytes(
-                            k_layer[byte_offset..byte_offset + 4]
-                                .try_into()
-                                .unwrap(),
+                            k_layer[byte_offset..byte_offset + 4].try_into().unwrap(),
                         )
                     }
                     KVCacheFormat::Int8 => {
@@ -288,9 +274,7 @@ impl QuantizedKVCache {
                     KVCacheFormat::F32 => {
                         let byte_offset = offset + d * 4;
                         f32::from_le_bytes(
-                            v_layer[byte_offset..byte_offset + 4]
-                                .try_into()
-                                .unwrap(),
+                            v_layer[byte_offset..byte_offset + 4].try_into().unwrap(),
                         )
                     }
                     KVCacheFormat::Int8 => {
@@ -364,10 +348,7 @@ impl QuantizedKVCache {
 
 /// Symmetric INT8 quantization: scale = max(|x|) / 127
 fn quantize_int8(data: &[f32]) -> (Vec<i8>, f32) {
-    let max_abs = data
-        .iter()
-        .map(|&x| x.abs())
-        .fold(0.0f32, f32::max);
+    let max_abs = data.iter().map(|&x| x.abs()).fold(0.0f32, f32::max);
 
     let scale = if max_abs > 1e-10 {
         max_abs / 127.0
@@ -487,7 +468,7 @@ fn quantize_fp8_e5m2(value: f32) -> u8 {
     if e5m2_exp > 31 {
         return (sign << 7) | 0x7C;
     }
-    if (e5m2_exp >= -1) && (e5m2_exp <= 0) {
+    if (-1..=0).contains(&e5m2_exp) {
         let shift_bits = (2 + e5m2_exp) as u32;
         let mask = 0x3u32 >> (0i32.saturating_sub(e5m2_exp) as u32);
         let e5m2_mantissa = ((mantissa >> (24 - shift_bits)) & mask) as u8;
@@ -587,15 +568,7 @@ mod tests {
 
     #[test]
     fn test_fp8_e5m2_roundtrip() {
-        let values = [
-            0.0f32,
-            1.0,
-            -1.0,
-            0.5,
-            57344.0,
-            2f32.powi(-14),
-            1.52588e-5,
-        ];
+        let values = [0.0f32, 1.0, -1.0, 0.5, 57344.0, 2f32.powi(-14), 1.52588e-5];
         for &val in &values {
             let q = quantize_fp8_e5m2(val);
             let d = dequantize_fp8_e5m2(q);
@@ -677,10 +650,20 @@ mod tests {
 
         let f32_size = num_layers * 2 * (num_kv_heads * max_seq_len * head_dim * 4);
 
-        let int8_cache =
-            QuantizedKVCache::new(num_layers, num_kv_heads, max_seq_len, head_dim, KVCacheFormat::Int8);
-        let fp8_cache =
-            QuantizedKVCache::new(num_layers, num_kv_heads, max_seq_len, head_dim, KVCacheFormat::Fp8E4M3);
+        let int8_cache = QuantizedKVCache::new(
+            num_layers,
+            num_kv_heads,
+            max_seq_len,
+            head_dim,
+            KVCacheFormat::Int8,
+        );
+        let fp8_cache = QuantizedKVCache::new(
+            num_layers,
+            num_kv_heads,
+            max_seq_len,
+            head_dim,
+            KVCacheFormat::Fp8E4M3,
+        );
 
         let int8_size = int8_cache.memory_usage();
         let fp8_size = fp8_cache.memory_usage();
@@ -705,9 +688,7 @@ mod tests {
         );
 
         for pos in 0..5 {
-            let k_data: Vec<f32> = (0..num_kv_heads * head_dim)
-                .map(|_| pos as f32)
-                .collect();
+            let k_data: Vec<f32> = (0..num_kv_heads * head_dim).map(|_| pos as f32).collect();
             let v_data = k_data.clone();
             cache.write_kv(0, pos, &k_data, &v_data);
         }

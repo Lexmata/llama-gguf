@@ -294,14 +294,12 @@ mod tests {
     fn test_manual_partition_mismatch() {
         let config = ClusterConfig {
             model_path: "model.gguf".into(),
-            shards: vec![
-                ShardSpec {
-                    name: "a".into(),
-                    address: "h1:50051".into(),
-                    layer_start: Some(0),
-                    layer_end: Some(10),
-                },
-            ],
+            shards: vec![ShardSpec {
+                name: "a".into(),
+                address: "h1:50051".into(),
+                layer_start: Some(0),
+                layer_end: Some(10),
+            }],
             ..Default::default()
         };
 

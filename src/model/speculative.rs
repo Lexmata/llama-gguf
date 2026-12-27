@@ -13,9 +13,10 @@ use crate::sampling::Sampler;
 use crate::tensor::Tensor;
 
 /// Speculative decoding mode
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub enum SpeculativeMode {
     /// Use a separate, smaller draft model
+    #[default]
     DraftModel,
     /// Self-speculative: same model with early exit at `draft_layers` layers
     SelfSpeculative {
@@ -23,12 +24,6 @@ pub enum SpeculativeMode {
         /// Fewer layers = faster draft but lower acceptance rate.
         draft_layers: usize,
     },
-}
-
-impl Default for SpeculativeMode {
-    fn default() -> Self {
-        SpeculativeMode::DraftModel
-    }
 }
 
 /// Speculative decoding configuration

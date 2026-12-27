@@ -103,7 +103,7 @@ impl HailoGpuInference {
                 AttentionLayer::DeltaNet(_) | AttentionLayer::Mamba(_) => {
                     return Err(BackendError::Unsupported(
                         "Hailo backend requires FullAttention layers".into(),
-                    ))
+                    ));
                 }
             };
             attn_scale = attn.scale;
@@ -113,7 +113,7 @@ impl HailoGpuInference {
                 FfnLayer::Moe(_) | FfnLayer::Identity => {
                     return Err(BackendError::Unsupported(
                         "Hailo backend does not support MoE or Identity FFN layers".into(),
-                    ))
+                    ));
                 }
             }
 
@@ -154,10 +154,7 @@ impl HailoGpuInference {
 
         let rope_freq_base = config.rope_config.freq_base;
         let rope_freq_scale = config.rope_config.freq_scale;
-        let use_neox_rope = matches!(
-            config.rope_config.rope_type,
-            crate::model::RopeType::NeoX
-        );
+        let use_neox_rope = matches!(config.rope_config.rope_type, crate::model::RopeType::NeoX);
 
         let qkv_size = (num_heads + 2 * num_kv_heads) * head_dim;
 
@@ -307,8 +304,7 @@ impl HailoGpuInference {
             let mut o_out = Tensor::zeros(vec![self.hidden_size], DType::F32);
 
             if o_weight.dtype().is_quantized() {
-                self.cpu_backend
-                    .vec_mat_q(&attn_t, o_weight, &mut o_out)?;
+                self.cpu_backend.vec_mat_q(&attn_t, o_weight, &mut o_out)?;
             } else {
                 self.cpu_backend.vec_mat(&attn_t, o_weight, &mut o_out)?;
             }

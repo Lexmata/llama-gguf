@@ -85,6 +85,20 @@ jobs:
     name: Features (${{ matrix.name }})
     needs: check
     runs-on: ubuntu-latest
+    # Database the rag integration tests connect to by default
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: testpass
+          POSTGRES_DB: ragtest
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     strategy:
       fail-fast: false
       matrix:
@@ -96,10 +110,10 @@ jobs:
             cargo_args: --no-default-features --features cpu
             cache_key: ubuntu-cpu
           - name: onnx
-            cargo_args: --no-default-features --features "cpu,onnx"
+            cargo_args: --no-default-features --features cpu,onnx
             cache_key: ubuntu-onnx
           - name: server
-            cargo_args: --no-default-features --features "cpu,server"
+            cargo_args: --no-default-features --features cpu,server
             cache_key: ubuntu-server
           - name: rag
             cargo_args: --features rag
@@ -108,13 +122,13 @@ jobs:
             cargo_args: --features rag-sqlite
             cache_key: ubuntu-rag-sqlite
           - name: rag-both
-            cargo_args: --features "rag,rag-sqlite"
+            cargo_args: --features rag,rag-sqlite
             cache_key: ubuntu-rag-both
           - name: distributed
             cargo_args: --features distributed
             cache_key: ubuntu-distributed
           - name: all-portable
-            cargo_args: --features "cpu,huggingface,cli,client,onnx,server,rag,rag-sqlite,distributed"
+            cargo_args: --features cpu,huggingface,cli,client,onnx,server,rag,rag-sqlite,distributed
             cache_key: ubuntu-all
     steps:
       - uses: actions/checkout@v4
@@ -131,9 +145,16 @@ jobs:
           CARGO_ARGS: ${{ matrix.cargo_args }}
         run: cargo build $CARGO_ARGS
 
+      - name: Enable pgvector
+        env:
+          PGPASSWORD: testpass
+        run: psql -h localhost -p 5434 -U postgres -d ragtest -c 'CREATE EXTENSION IF NOT EXISTS vector'
+
       - name: Test
         env:
           CARGO_ARGS: ${{ matrix.cargo_args }}
+          # The rag integration tests share one database
+          RUST_TEST_THREADS: 1
         run: cargo test $CARGO_ARGS
 
   vulkan:
@@ -147,12 +168,8 @@ jobs:
         with:
           key: ubuntu-vulkan
 
-      - name: Install Vulkan SDK and protoc
-        run: |
-          wget -qO- https://packages.lunarg.com/lunarg-signing-key-pub.asc | sudo tee /etc/apt/trusted.gpg.d/lunarg.asc
-          sudo wget -qO /etc/apt/sources.list.d/lunarg-vulkan-noble.list https://packages.lunarg.com/vulkan/lunarg-vulkan-noble.list
-          sudo apt-get update
-          sudo apt-get install -y vulkan-sdk protobuf-compiler
+      - name: Install the Vulkan loader, glslc and protoc
+        run: sudo apt-get update && sudo apt-get install -y libvulkan-dev glslc protobuf-compiler
 
       - name: Verify glslc
         run: glslc --version

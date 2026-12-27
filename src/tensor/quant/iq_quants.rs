@@ -4,8 +4,8 @@
 //! IQ2_S, IQ3_XXS, IQ3_S, IQ4_XS, IQ4_NL.
 
 use super::blocks::*;
+use super::iq_grids::{IQ2S_GRID, IQ2XS_GRID, IQ2XXS_GRID, IQ3S_GRID, IQ3XXS_GRID};
 use half::f16;
-use super::iq_grids::{IQ2XXS_GRID, IQ2XS_GRID, IQ2S_GRID, IQ3XXS_GRID, IQ3S_GRID};
 
 // =============================================================================
 // Lookup Tables (from llama.cpp ggml-common.h)
@@ -23,11 +23,12 @@ const KMASK_IQ2XS: [u8; 8] = [1, 2, 4, 8, 16, 32, 64, 128];
 /// Sign lookup table for IQ2/IQ3 (128 entries).
 const KSIGNS_IQ2XS: [u8; 128] = [
     0, 129, 130, 3, 132, 5, 6, 135, 136, 9, 10, 139, 12, 141, 142, 15, 144, 17, 18, 147, 20, 149,
-    150, 23, 24, 153, 154, 27, 156, 29, 30, 159, 160, 33, 34, 163, 36, 165, 166, 39, 40, 169, 170, 43,
-    172, 45, 46, 175, 48, 177, 178, 51, 180, 53, 54, 183, 184, 57, 58, 187, 60, 189, 190, 63, 192, 65,
-    66, 195, 68, 197, 198, 71, 72, 201, 202, 75, 204, 77, 78, 207, 80, 209, 210, 83, 212, 85, 86, 215,
-    216, 89, 90, 219, 92, 221, 222, 95, 96, 225, 226, 99, 228, 101, 102, 231, 232, 105, 106, 235, 108,
-    237, 238, 111, 240, 113, 114, 243, 116, 245, 246, 119, 120, 249, 250, 123, 252, 125, 126, 255,
+    150, 23, 24, 153, 154, 27, 156, 29, 30, 159, 160, 33, 34, 163, 36, 165, 166, 39, 40, 169, 170,
+    43, 172, 45, 46, 175, 48, 177, 178, 51, 180, 53, 54, 183, 184, 57, 58, 187, 60, 189, 190, 63,
+    192, 65, 66, 195, 68, 197, 198, 71, 72, 201, 202, 75, 204, 77, 78, 207, 80, 209, 210, 83, 212,
+    85, 86, 215, 216, 89, 90, 219, 92, 221, 222, 95, 96, 225, 226, 99, 228, 101, 102, 231, 232,
+    105, 106, 235, 108, 237, 238, 111, 240, 113, 114, 243, 116, 245, 246, 119, 120, 249, 250, 123,
+    252, 125, 126, 255,
 ];
 
 // =============================================================================
@@ -191,8 +192,8 @@ pub fn dequantize_iq2_s(block: &BlockIQ2S, output: &mut [f32; 256]) {
         let signs_base = ib32 * 4;
 
         for l in 0..4 {
-            let grid_idx = (qs[qs_base + l] as usize)
-                | ((qh[ib32] as usize) << (8 - 2 * l) & 0x300);
+            let grid_idx =
+                (qs[qs_base + l] as usize) | ((qh[ib32] as usize) << (8 - 2 * l) & 0x300);
             let grid_val = IQ2S_GRID[grid_idx];
             let grid = iq2_grid_bytes(grid_val);
             let sign_bits = signs[signs_base + l];
@@ -275,10 +276,9 @@ pub fn dequantize_iq3_s(block: &BlockIQ3S, output: &mut [f32; 256]) {
         let db2 = d * (1.0 + 2.0 * (block.scales[ib32 / 2] >> 4) as f32);
 
         for l in 0..4 {
-            let idx1 = (qs[qs_idx + 2 * l] as usize)
-                | ((qh[qh_idx] as usize) << (8 - 2 * l) & 256);
-            let idx2 = (qs[qs_idx + 2 * l + 1] as usize)
-                | ((qh[qh_idx] as usize) << (7 - 2 * l) & 256);
+            let idx1 = (qs[qs_idx + 2 * l] as usize) | ((qh[qh_idx] as usize) << (8 - 2 * l) & 256);
+            let idx2 =
+                (qs[qs_idx + 2 * l + 1] as usize) | ((qh[qh_idx] as usize) << (7 - 2 * l) & 256);
             let grid1 = iq3_grid_nibbles(IQ3S_GRID[idx1]);
             let grid2 = iq3_grid_nibbles(IQ3S_GRID[idx2]);
             let sign_bits = signs[signs_idx + l];
@@ -303,8 +303,8 @@ pub fn dequantize_iq3_s(block: &BlockIQ3S, output: &mut [f32; 256]) {
         signs_idx += 4;
 
         for l in 0..4 {
-            let idx1 = (qs[qs_idx + 2 * l] as usize)
-                | ((qh[qh_idx + 1] as usize) << (8 - 2 * l) & 256);
+            let idx1 =
+                (qs[qs_idx + 2 * l] as usize) | ((qh[qh_idx + 1] as usize) << (8 - 2 * l) & 256);
             let idx2 = (qs[qs_idx + 2 * l + 1] as usize)
                 | ((qh[qh_idx + 1] as usize) << (7 - 2 * l) & 256);
             let grid1 = iq3_grid_nibbles(IQ3S_GRID[idx1]);
@@ -452,7 +452,10 @@ mod tests {
         };
         let mut output = [0.0f32; 256];
         dequantize_iq2_xxs(&block, &mut output);
-        assert!(output[0].abs() > 0.0, "IQ2_XXS should produce non-zero output");
+        assert!(
+            output[0].abs() > 0.0,
+            "IQ2_XXS should produce non-zero output"
+        );
     }
 
     #[test]
@@ -464,6 +467,9 @@ mod tests {
         block.qs[64..68].fill(0);
         let mut output = [0.0f32; 256];
         dequantize_iq3_xxs(&block, &mut output);
-        assert!(output[0].abs() >= 0.0, "IQ3_XXS should produce valid output");
+        assert!(
+            output[0].abs() >= 0.0,
+            "IQ3_XXS should produce valid output"
+        );
     }
 }

@@ -9,17 +9,17 @@ use half::f16;
 
 use super::constants::GGUF_DEFAULT_ALIGNMENT;
 use super::types::MetadataValue;
-use super::{GgufBuilder, GgufError, GgufFile, GgmlType, TensorToWrite};
+use super::{GgmlType, GgufBuilder, GgufError, GgufFile, TensorToWrite};
 use crate::tensor::quant::{
-    dequantize_q2_k, dequantize_q3_k, dequantize_q4_0_blocks, dequantize_q4_1,
-    dequantize_q4_k, dequantize_q5_0, dequantize_q5_1, dequantize_q5_k, dequantize_q6_k,
-    dequantize_q8_0_blocks, dequantize_q8_1, dequantize_q8_k,
-    quantize_q2_k, quantize_q3_k, quantize_q4_0, quantize_q4_1, quantize_q4_k,
-    quantize_q5_0, quantize_q5_1, quantize_q5_k, quantize_q6_k, quantize_q8_0, quantize_q8_1,
+    BlockQ2K, BlockQ3K, BlockQ4_0, BlockQ4_1, BlockQ4K, BlockQ5_0, BlockQ5_1, BlockQ5K, BlockQ6K,
+    BlockQ8_0, BlockQ8_1, BlockQ8K,
 };
 use crate::tensor::quant::{
-    BlockQ2K, BlockQ3K, BlockQ4_0, BlockQ4_1, BlockQ4K, BlockQ5_0, BlockQ5_1, BlockQ5K,
-    BlockQ6K, BlockQ8_0, BlockQ8_1, BlockQ8K,
+    dequantize_q2_k, dequantize_q3_k, dequantize_q4_0_blocks, dequantize_q4_1, dequantize_q4_k,
+    dequantize_q5_0, dequantize_q5_1, dequantize_q5_k, dequantize_q6_k, dequantize_q8_0_blocks,
+    dequantize_q8_1, dequantize_q8_k, quantize_q2_k, quantize_q3_k, quantize_q4_0, quantize_q4_1,
+    quantize_q4_k, quantize_q5_0, quantize_q5_1, quantize_q5_k, quantize_q6_k, quantize_q8_0,
+    quantize_q8_1,
 };
 
 /// Quantization options
@@ -107,9 +107,9 @@ pub fn quantize_model(
             prog(idx, total_tensors, &tensor_info.name);
         }
 
-        let raw_data = gguf
-            .tensor_data(&tensor_info.name)
-            .ok_or_else(|| GgufError::InvalidData(format!("Missing tensor data: {}", tensor_info.name)))?;
+        let raw_data = gguf.tensor_data(&tensor_info.name).ok_or_else(|| {
+            GgufError::InvalidData(format!("Missing tensor data: {}", tensor_info.name))
+        })?;
 
         let n_elements = tensor_info.n_elements() as usize;
         stats.bytes_original += raw_data.len();
@@ -158,7 +158,11 @@ fn should_quantize_tensor(name: &str, options: &QuantizeOptions) -> bool {
 }
 
 /// Dequantize raw tensor data to F32
-fn dequantize_to_f32(data: &[u8], dtype: GgmlType, n_elements: usize) -> Result<Vec<f32>, GgufError> {
+fn dequantize_to_f32(
+    data: &[u8],
+    dtype: GgmlType,
+    n_elements: usize,
+) -> Result<Vec<f32>, GgufError> {
     let mut output = vec![0.0f32; n_elements];
 
     match dtype {
@@ -182,10 +186,8 @@ fn dequantize_to_f32(data: &[u8], dtype: GgmlType, n_elements: usize) -> Result<
             if data.len() < n_elements * 2 {
                 return Err(GgufError::InvalidData("BF16 data too short".into()));
             }
-            for i in 0..n_elements {
-                let offset = i * 2;
-                let bits = u16::from_le_bytes([data[offset], data[offset + 1]]);
-                output[i] = half::bf16::from_bits(bits).to_f32();
+            for (out, &bytes) in output[..n_elements].iter_mut().zip(data.as_chunks::<2>().0) {
+                *out = half::bf16::from_bits(u16::from_le_bytes(bytes)).to_f32();
             }
         }
         GgmlType::Q4_0 => {
@@ -256,9 +258,10 @@ fn dequantize_to_f32(data: &[u8], dtype: GgmlType, n_elements: usize) -> Result<
                 return Err(GgufError::InvalidData("Q2K block count mismatch".into()));
             }
             for (i, block) in blocks.iter().enumerate() {
-                let out_slice: &mut [f32; 256] = (&mut output[i * 256..(i + 1) * 256])
-                    .try_into()
-                    .map_err(|_| GgufError::InvalidData("Slice conversion failed".into()))?;
+                let out_slice: &mut [f32; 256] =
+                    (&mut output[i * 256..(i + 1) * 256])
+                        .try_into()
+                        .map_err(|_| GgufError::InvalidData("Slice conversion failed".into()))?;
                 dequantize_q2_k(block, out_slice);
             }
         }
@@ -268,9 +271,10 @@ fn dequantize_to_f32(data: &[u8], dtype: GgmlType, n_elements: usize) -> Result<
                 return Err(GgufError::InvalidData("Q3K block count mismatch".into()));
             }
             for (i, block) in blocks.iter().enumerate() {
-                let out_slice: &mut [f32; 256] = (&mut output[i * 256..(i + 1) * 256])
-                    .try_into()
-                    .map_err(|_| GgufError::InvalidData("Slice conversion failed".into()))?;
+                let out_slice: &mut [f32; 256] =
+                    (&mut output[i * 256..(i + 1) * 256])
+                        .try_into()
+                        .map_err(|_| GgufError::InvalidData("Slice conversion failed".into()))?;
                 dequantize_q3_k(block, out_slice);
             }
         }
@@ -280,9 +284,10 @@ fn dequantize_to_f32(data: &[u8], dtype: GgmlType, n_elements: usize) -> Result<
                 return Err(GgufError::InvalidData("Q4K block count mismatch".into()));
             }
             for (i, block) in blocks.iter().enumerate() {
-                let out_slice: &mut [f32; 256] = (&mut output[i * 256..(i + 1) * 256])
-                    .try_into()
-                    .map_err(|_| GgufError::InvalidData("Slice conversion failed".into()))?;
+                let out_slice: &mut [f32; 256] =
+                    (&mut output[i * 256..(i + 1) * 256])
+                        .try_into()
+                        .map_err(|_| GgufError::InvalidData("Slice conversion failed".into()))?;
                 dequantize_q4_k(block, out_slice);
             }
         }
@@ -292,9 +297,10 @@ fn dequantize_to_f32(data: &[u8], dtype: GgmlType, n_elements: usize) -> Result<
                 return Err(GgufError::InvalidData("Q5K block count mismatch".into()));
             }
             for (i, block) in blocks.iter().enumerate() {
-                let out_slice: &mut [f32; 256] = (&mut output[i * 256..(i + 1) * 256])
-                    .try_into()
-                    .map_err(|_| GgufError::InvalidData("Slice conversion failed".into()))?;
+                let out_slice: &mut [f32; 256] =
+                    (&mut output[i * 256..(i + 1) * 256])
+                        .try_into()
+                        .map_err(|_| GgufError::InvalidData("Slice conversion failed".into()))?;
                 dequantize_q5_k(block, out_slice);
             }
         }
@@ -304,9 +310,10 @@ fn dequantize_to_f32(data: &[u8], dtype: GgmlType, n_elements: usize) -> Result<
                 return Err(GgufError::InvalidData("Q6K block count mismatch".into()));
             }
             for (i, block) in blocks.iter().enumerate() {
-                let out_slice: &mut [f32; 256] = (&mut output[i * 256..(i + 1) * 256])
-                    .try_into()
-                    .map_err(|_| GgufError::InvalidData("Slice conversion failed".into()))?;
+                let out_slice: &mut [f32; 256] =
+                    (&mut output[i * 256..(i + 1) * 256])
+                        .try_into()
+                        .map_err(|_| GgufError::InvalidData("Slice conversion failed".into()))?;
                 dequantize_q6_k(block, out_slice);
             }
         }
@@ -316,9 +323,10 @@ fn dequantize_to_f32(data: &[u8], dtype: GgmlType, n_elements: usize) -> Result<
                 return Err(GgufError::InvalidData("Q8K block count mismatch".into()));
             }
             for (i, block) in blocks.iter().enumerate() {
-                let out_slice: &mut [f32; 256] = (&mut output[i * 256..(i + 1) * 256])
-                    .try_into()
-                    .map_err(|_| GgufError::InvalidData("Slice conversion failed".into()))?;
+                let out_slice: &mut [f32; 256] =
+                    (&mut output[i * 256..(i + 1) * 256])
+                        .try_into()
+                        .map_err(|_| GgufError::InvalidData("Slice conversion failed".into()))?;
                 dequantize_q8_k(block, out_slice);
             }
         }
@@ -338,7 +346,7 @@ fn quantize_from_f32(data: &[f32], target: GgmlType) -> Result<Vec<u8>, GgufErro
     let n_elements = data.len();
     let block_size = target.block_size();
 
-    if n_elements % block_size != 0 {
+    if !n_elements.is_multiple_of(block_size) {
         return Err(GgufError::InvalidData(format!(
             "Element count {} not divisible by block size {}",
             n_elements, block_size

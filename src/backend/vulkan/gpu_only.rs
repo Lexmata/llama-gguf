@@ -19,8 +19,8 @@ use std::collections::HashMap;
 
 use crate::backend::cpu::simd;
 use crate::backend::{BackendError, BackendResult};
-use crate::model::layers::{AttentionLayer, FfnLayer, TransformerLayer};
 use crate::model::LlamaModel;
+use crate::model::layers::{AttentionLayer, FfnLayer, TransformerLayer};
 use crate::tensor::{DType, Tensor};
 
 use super::context::{GpuBuffer, VulkanContext};
@@ -73,10 +73,8 @@ impl VulkanWeightStore {
 
         let buffer = ctx.create_buffer_with_data(&f32_data)?;
         self.total_bytes += numel * 4;
-        self.f32_weights.insert(
-            name.to_string(),
-            WeightEntry { buffer, shape },
-        );
+        self.f32_weights
+            .insert(name.to_string(), WeightEntry { buffer, shape });
         Ok(())
     }
 
@@ -93,7 +91,11 @@ impl VulkanWeightStore {
         self.total_bytes += raw_bytes.len();
         self.quant_weights.insert(
             name.to_string(),
-            QuantEntry { buffer, dtype, shape },
+            QuantEntry {
+                buffer,
+                dtype,
+                shape,
+            },
         );
         Ok(())
     }
@@ -250,8 +252,7 @@ impl VulkanGpuInference {
             .iter()
             .enumerate()
             .map(|(i, l)| {
-                l.attention().is_some()
-                    && weights.contains(&format!("blk.{}.attn_q.weight", i))
+                l.attention().is_some() && weights.contains(&format!("blk.{}.attn_q.weight", i))
             })
             .collect();
 
@@ -305,13 +306,24 @@ impl VulkanGpuInference {
         let dequant_scratch = ctx.create_persistent_buffer(dequant_scratch_floats)?;
 
         // Attention scratch
-        let max_q_out = layers.iter().filter_map(|l| l.attention()).map(|a| a.wq.out_features).max().unwrap_or(config.hidden_size);
-        let max_kv_flat = layers.iter().filter_map(|l| l.attention())
+        let max_q_out = layers
+            .iter()
+            .filter_map(|l| l.attention())
+            .map(|a| a.wq.out_features)
+            .max()
+            .unwrap_or(config.hidden_size);
+        let max_kv_flat = layers
+            .iter()
+            .filter_map(|l| l.attention())
             .map(|a| config.num_kv_heads * a.key_length.max(a.value_length))
-            .max().unwrap_or(config.hidden_size);
-        let max_attn_out = layers.iter().filter_map(|l| l.attention())
+            .max()
+            .unwrap_or(config.hidden_size);
+        let max_attn_out = layers
+            .iter()
+            .filter_map(|l| l.attention())
             .map(|a| config.num_heads * a.value_length)
-            .max().unwrap_or(config.hidden_size);
+            .max()
+            .unwrap_or(config.hidden_size);
 
         let attn_q = ctx.create_persistent_buffer(max_q_out.max(1))?;
         let attn_k = ctx.create_persistent_buffer(max_kv_flat.max(1))?;
@@ -326,8 +338,12 @@ impl VulkanGpuInference {
                 if let Some(attn) = layers[i].attention() {
                     let kl = attn.key_length;
                     let vl = attn.value_length;
-                    k_caches.push(Some(ctx.create_persistent_buffer(config.num_kv_heads * max_seq_len * kl)?));
-                    v_caches.push(Some(ctx.create_persistent_buffer(config.num_kv_heads * max_seq_len * vl)?));
+                    k_caches.push(Some(
+                        ctx.create_persistent_buffer(config.num_kv_heads * max_seq_len * kl)?,
+                    ));
+                    v_caches.push(Some(
+                        ctx.create_persistent_buffer(config.num_kv_heads * max_seq_len * vl)?,
+                    ));
                 } else {
                     k_caches.push(None);
                     v_caches.push(None);
@@ -344,7 +360,8 @@ impl VulkanGpuInference {
         let moe_expert_up = ctx.create_persistent_buffer(expert_intermediate)?;
         let moe_expert_down = ctx.create_persistent_buffer(config.hidden_size)?;
         let moe_expert_out = ctx.create_persistent_buffer(config.hidden_size)?;
-        let scratch_size = config.hidden_size
+        let scratch_size = config
+            .hidden_size
             .max(config.intermediate_size)
             .max(expert_intermediate);
         let moe_temp = ctx.create_persistent_buffer(scratch_size)?;
@@ -358,7 +375,9 @@ impl VulkanGpuInference {
         let vram_mb = weights.total_bytes as f64 / (1024.0 * 1024.0);
         eprintln!(
             "Vulkan GPU-only inference ready: {:.1} MB VRAM, {} attn + {} MoE layers, {:.1} MB dequant scratch",
-            vram_mb, attn_count, moe_count,
+            vram_mb,
+            attn_count,
+            moe_count,
             dequant_scratch_floats as f64 * 4.0 / (1024.0 * 1024.0),
         );
 
@@ -403,17 +422,31 @@ impl VulkanGpuInference {
 
     pub fn forward(&mut self, token_id: u32) -> BackendResult<Vec<f32>> {
         self.embed_token(token_id)?;
-        self.ctx.copy_buffer(&self.hidden, &self.residual, bytes_of_f32(self.config.hidden_size))?;
+        self.ctx.copy_buffer(
+            &self.hidden,
+            &self.residual,
+            bytes_of_f32(self.config.hidden_size),
+        )?;
 
         for layer_idx in 0..self.config.num_layers {
             self.process_layer(layer_idx)?;
         }
 
         // Final norm
-        self.norm_gpu("output_norm.weight", "output_norm.bias", &BufferRef::Hidden, &BufferRef::HiddenNorm)?;
+        self.norm_gpu(
+            "output_norm.weight",
+            "output_norm.bias",
+            &BufferRef::Hidden,
+            &BufferRef::HiddenNorm,
+        )?;
 
         // Output projection
-        self.linear_gpu("output.weight", None, &BufferRef::HiddenNorm, &BufferRef::Logits)?;
+        self.linear_gpu(
+            "output.weight",
+            None,
+            &BufferRef::HiddenNorm,
+            &BufferRef::Logits,
+        )?;
 
         let mut logits = self.ctx.read_buffer(&self.logits)?;
 
@@ -431,7 +464,9 @@ impl VulkanGpuInference {
 
     pub fn forward_batch(&mut self, token_ids: &[u32]) -> BackendResult<Vec<f32>> {
         if token_ids.is_empty() {
-            return Err(BackendError::InvalidArgument("Empty token batch".to_string()));
+            return Err(BackendError::InvalidArgument(
+                "Empty token batch".to_string(),
+            ));
         }
         for &tid in &token_ids[..token_ids.len() - 1] {
             self.prefill_token(tid)?;
@@ -441,7 +476,11 @@ impl VulkanGpuInference {
 
     pub fn prefill_token(&mut self, token_id: u32) -> BackendResult<()> {
         self.embed_token(token_id)?;
-        self.ctx.copy_buffer(&self.hidden, &self.residual, bytes_of_f32(self.config.hidden_size))?;
+        self.ctx.copy_buffer(
+            &self.hidden,
+            &self.residual,
+            bytes_of_f32(self.config.hidden_size),
+        )?;
         for layer_idx in 0..self.config.num_layers {
             self.process_layer(layer_idx)?;
         }
@@ -489,7 +528,8 @@ impl VulkanGpuInference {
                 .collect();
             self.ctx.write_to_buffer(&self.hidden, &scaled)
         } else {
-            self.ctx.write_to_buffer(&self.hidden, &self.cpu_embeddings[offset..offset + hs])
+            self.ctx
+                .write_to_buffer(&self.hidden, &self.cpu_embeddings[offset..offset + hs])
         }
     }
 
@@ -527,14 +567,16 @@ impl VulkanGpuInference {
         // Identity (Mamba): output = x + ssm(norm(x)), skip FFN
         if matches!(&self.layers[layer_idx].ffn_layer, FfnLayer::Identity) {
             self.dispatch_add(&self.residual, &self.hidden_norm, &self.hidden)?;
-            self.ctx.copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
+            self.ctx
+                .copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
             return Ok(());
         }
 
         if is_parallel {
             // Parallel residual: output = x + attn(norm(x)) + ffn(norm(x))
             // attn output is in hidden_norm; save it to ffn_down (scratch)
-            self.ctx.copy_buffer(&self.hidden_norm, &self.ffn_down, bytes_of_f32(hs))?;
+            self.ctx
+                .copy_buffer(&self.hidden_norm, &self.ffn_down, bytes_of_f32(hs))?;
 
             // FFN uses the same norm output (still in hidden from before attn_norm)
             // Re-run attn_norm since attention_forward overwrote hidden_norm
@@ -557,9 +599,11 @@ impl VulkanGpuInference {
             // Step 1: temp = residual + attn_out
             self.dispatch_add(&self.residual, &self.ffn_down, &self.hidden)?;
             // Step 2: hidden = temp + ffn_out
-            self.ctx.copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
+            self.ctx
+                .copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
             self.dispatch_add(&self.residual, &self.hidden_norm, &self.hidden)?;
-            self.ctx.copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
+            self.ctx
+                .copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
         } else {
             // Serial residual:
             //   h = x + post_attn_norm?(attn(norm(x)))
@@ -574,12 +618,14 @@ impl VulkanGpuInference {
                     &BufferRef::HiddenNorm,
                     &BufferRef::FfnDown,
                 )?;
-                self.ctx.copy_buffer(&self.ffn_down, &self.hidden_norm, bytes_of_f32(hs))?;
+                self.ctx
+                    .copy_buffer(&self.ffn_down, &self.hidden_norm, bytes_of_f32(hs))?;
             }
 
             // h = x + (post_attn_normed) attn_out
             self.dispatch_add(&self.residual, &self.hidden_norm, &self.hidden)?;
-            self.ctx.copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
+            self.ctx
+                .copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
 
             // FFN norm (always ffn_norm, not post_attention_norm)
             self.norm_gpu(
@@ -605,12 +651,14 @@ impl VulkanGpuInference {
                     &BufferRef::HiddenNorm,
                     &BufferRef::FfnDown,
                 )?;
-                self.ctx.copy_buffer(&self.ffn_down, &self.hidden_norm, bytes_of_f32(hs))?;
+                self.ctx
+                    .copy_buffer(&self.ffn_down, &self.hidden_norm, bytes_of_f32(hs))?;
             }
 
             // FFN residual add
             self.dispatch_add(&self.residual, &self.hidden_norm, &self.hidden)?;
-            self.ctx.copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
+            self.ctx
+                .copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
         }
 
         Ok(())
@@ -671,11 +719,24 @@ impl VulkanGpuInference {
         let num_q_heads = num_heads;
         let num_k_heads = num_kv_heads;
         let rope_dims = attn.rope_dims;
-        self.dispatch_rope(&self.attn_q, &self.attn_k, num_q_heads, num_k_heads, kl, self.pos, use_neox, rope_dims)?;
+        self.dispatch_rope(
+            &self.attn_q,
+            &self.attn_k,
+            num_q_heads,
+            num_k_heads,
+            kl,
+            self.pos,
+            use_neox,
+            rope_dims,
+        )?;
 
         // Update KV cache from CPU: read Q/K tensors, write to cache at position
-        let k_new = self.ctx.read_buffer_floats(&self.attn_k, num_kv_heads * kl)?;
-        let v_new = self.ctx.read_buffer_floats(&self.attn_v, num_kv_heads * vl)?;
+        let k_new = self
+            .ctx
+            .read_buffer_floats(&self.attn_k, num_kv_heads * kl)?;
+        let v_new = self
+            .ctx
+            .read_buffer_floats(&self.attn_v, num_kv_heads * vl)?;
 
         if let Some(ref k_cache) = self.k_caches[layer_idx] {
             for h in 0..num_kv_heads {
@@ -702,14 +763,25 @@ impl VulkanGpuInference {
         let kv_len = self.pos + 1;
         let softcap = attn.attn_logit_softcap;
         self.dispatch_attention_cached(
-            layer_idx, num_heads, num_kv_heads, kl, vl, kv_len, scale, softcap,
+            layer_idx,
+            num_heads,
+            num_kv_heads,
+            kl,
+            vl,
+            kv_len,
+            scale,
+            softcap,
         )?;
 
         // Output projection: attn_out → hidden_norm
         let wo_bias_name = format!("blk.{}.attn_output.bias", layer_idx);
         self.linear_gpu(
             &format!("blk.{}.attn_output.weight", layer_idx),
-            if self.weights.contains(&wo_bias_name) { Some(wo_bias_name.as_str()) } else { None },
+            if self.weights.contains(&wo_bias_name) {
+                Some(wo_bias_name.as_str())
+            } else {
+                None
+            },
             &BufferRef::AttnOut,
             &BufferRef::HiddenNorm,
         )?;
@@ -768,7 +840,11 @@ impl VulkanGpuInference {
         // up = hidden_norm @ W_up (+ bias)
         self.linear_gpu(
             &format!("{}.ffn_up.weight", prefix),
-            if self.weights.contains(&up_bias_name) { Some(up_bias_name.as_str()) } else { None },
+            if self.weights.contains(&up_bias_name) {
+                Some(up_bias_name.as_str())
+            } else {
+                None
+            },
             &BufferRef::HiddenNorm,
             &BufferRef::FfnUp,
         )?;
@@ -783,7 +859,11 @@ impl VulkanGpuInference {
         // down projection: ffn_up @ W_down (+ bias) → hidden_norm
         self.linear_gpu(
             &format!("{}.ffn_down.weight", prefix),
-            if self.weights.contains(&down_bias_name) { Some(down_bias_name.as_str()) } else { None },
+            if self.weights.contains(&down_bias_name) {
+                Some(down_bias_name.as_str())
+            } else {
+                None
+            },
             &BufferRef::FfnUp,
             &BufferRef::HiddenNorm,
         )?;
@@ -830,10 +910,14 @@ impl VulkanGpuInference {
 
         let max_top = top_logits.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
         let exp_sum: f32 = top_logits.iter().map(|&l| (l - max_top).exp()).sum();
-        let routing_weights: Vec<f32> = top_logits.iter().map(|&l| (l - max_top).exp() / exp_sum).collect();
+        let routing_weights: Vec<f32> = top_logits
+            .iter()
+            .map(|&l| (l - max_top).exp() / exp_sum)
+            .collect();
 
         // Zero accumulator
-        self.ctx.write_to_buffer(&self.moe_hidden, &vec![0.0f32; hs])?;
+        self.ctx
+            .write_to_buffer(&self.moe_hidden, &vec![0.0f32; hs])?;
 
         // Compute selected experts
         for (sel_idx, &expert_idx) in top_indices.iter().enumerate() {
@@ -845,19 +929,32 @@ impl VulkanGpuInference {
             let up_name = format!("{}.moe_scratch.up", prefix);
             let down_name = format!("{}.moe_scratch.down", prefix);
 
-            self.weights.upload_auto(&self.ctx, &gate_name, &expert.gate_proj)?;
-            self.weights.upload_auto(&self.ctx, &up_name, &expert.up_proj)?;
-            self.weights.upload_auto(&self.ctx, &down_name, &expert.down_proj)?;
+            self.weights
+                .upload_auto(&self.ctx, &gate_name, &expert.gate_proj)?;
+            self.weights
+                .upload_auto(&self.ctx, &up_name, &expert.up_proj)?;
+            self.weights
+                .upload_auto(&self.ctx, &down_name, &expert.down_proj)?;
 
             // gate projection
-            self.linear_gpu(&gate_name, None, &BufferRef::HiddenNorm, &BufferRef::MoeGate)?;
+            self.linear_gpu(
+                &gate_name,
+                None,
+                &BufferRef::HiddenNorm,
+                &BufferRef::MoeGate,
+            )?;
             self.dispatch_silu(&self.moe_expert_gate, expert_inter)?;
 
             // up projection
             self.linear_gpu(&up_name, None, &BufferRef::HiddenNorm, &BufferRef::MoeUp)?;
 
             // gate * up
-            self.dispatch_mul(&self.moe_expert_gate, &self.moe_expert_up, &self.moe_expert_down, expert_inter)?;
+            self.dispatch_mul(
+                &self.moe_expert_gate,
+                &self.moe_expert_up,
+                &self.moe_expert_down,
+                expert_inter,
+            )?;
 
             // down projection → moe_expert_out
             self.linear_gpu(&down_name, None, &BufferRef::MoeDown, &BufferRef::MoeOut)?;
@@ -865,14 +962,20 @@ impl VulkanGpuInference {
             // Weighted accumulate: moe_hidden += weight * expert_out
             self.dispatch_scale(&self.moe_expert_out, weight, &self.moe_temp, hs)?;
             self.dispatch_add(&self.moe_hidden, &self.moe_temp, &self.moe_expert_out)?;
-            self.ctx.copy_buffer(&self.moe_expert_out, &self.moe_hidden, bytes_of_f32(hs))?;
+            self.ctx
+                .copy_buffer(&self.moe_expert_out, &self.moe_hidden, bytes_of_f32(hs))?;
         }
 
         // Shared experts
         if !moe.shared_experts.is_empty() {
-            let gate_scale = if self.weights.contains(&format!("{}.ffn_gate_shexp_gate", prefix)) {
+            let gate_scale = if self
+                .weights
+                .contains(&format!("{}.ffn_gate_shexp_gate", prefix))
+            {
                 let h = self.ctx.read_buffer_floats(&self.hidden_norm, hs)?;
-                let gw = moe.shared_expert_gate.as_ref()
+                let gw = moe
+                    .shared_expert_gate
+                    .as_ref()
                     .and_then(|t| t.as_f32().ok())
                     .map(|d| d.to_vec())
                     .unwrap_or_default();
@@ -891,17 +994,24 @@ impl VulkanGpuInference {
                 self.linear_gpu(&gn, None, &BufferRef::HiddenNorm, &BufferRef::MoeGate)?;
                 self.dispatch_silu(&self.moe_expert_gate, expert_inter)?;
                 self.linear_gpu(&un, None, &BufferRef::HiddenNorm, &BufferRef::MoeUp)?;
-                self.dispatch_mul(&self.moe_expert_gate, &self.moe_expert_up, &self.moe_expert_down, expert_inter)?;
+                self.dispatch_mul(
+                    &self.moe_expert_gate,
+                    &self.moe_expert_up,
+                    &self.moe_expert_down,
+                    expert_inter,
+                )?;
                 self.linear_gpu(&dn, None, &BufferRef::MoeDown, &BufferRef::MoeOut)?;
 
                 self.dispatch_scale(&self.moe_expert_out, gate_scale, &self.moe_temp, hs)?;
                 self.dispatch_add(&self.moe_hidden, &self.moe_temp, &self.moe_expert_out)?;
-                self.ctx.copy_buffer(&self.moe_expert_out, &self.moe_hidden, bytes_of_f32(hs))?;
+                self.ctx
+                    .copy_buffer(&self.moe_expert_out, &self.moe_hidden, bytes_of_f32(hs))?;
             }
         }
 
         // Copy MoE result → hidden_norm
-        self.ctx.copy_buffer(&self.moe_hidden, &self.hidden_norm, bytes_of_f32(hs))?;
+        self.ctx
+            .copy_buffer(&self.moe_hidden, &self.hidden_norm, bytes_of_f32(hs))?;
         Ok(())
     }
 
@@ -916,7 +1026,9 @@ impl VulkanGpuInference {
         output: &BufferRef,
     ) -> BackendResult<()> {
         let n = self.config.hidden_size;
-        let w = self.weights.get_f32(weight_name)
+        let w = self
+            .weights
+            .get_f32(weight_name)
             .ok_or_else(|| BackendError::OperationFailed(format!("Missing {}", weight_name)))?;
 
         let x_buf = self.resolve_buf(input);
@@ -925,7 +1037,8 @@ impl VulkanGpuInference {
         // Pass 1: partial sum of squares
         let push_n = (n as i32).to_le_bytes();
         let wg = VulkanContext::workgroup_count_1d(n, 256);
-        self.ctx.dispatch("rms_norm_sum", &[x_buf, &self.rms_partial_buf], &push_n, wg)?;
+        self.ctx
+            .dispatch("rms_norm_sum", &[x_buf, &self.rms_partial_buf], &push_n, wg)?;
 
         let partial_sums = self.ctx.read_buffer(&self.rms_partial_buf)?;
         let sum_sq: f32 = partial_sums[..self.rms_max_workgroups].iter().sum();
@@ -935,7 +1048,8 @@ impl VulkanGpuInference {
         let mut push2 = Vec::with_capacity(8);
         push2.extend_from_slice(&(n as i32).to_le_bytes());
         push2.extend_from_slice(&rms_inv.to_le_bytes());
-        self.ctx.dispatch("rms_norm_scale", &[x_buf, &w.buffer, out_buf], &push2, wg)?;
+        self.ctx
+            .dispatch("rms_norm_scale", &[x_buf, &w.buffer, out_buf], &push2, wg)?;
 
         Ok(())
     }
@@ -948,9 +1062,13 @@ impl VulkanGpuInference {
         output: &BufferRef,
     ) -> BackendResult<()> {
         let n = self.config.hidden_size;
-        let w = self.weights.get_f32(weight_name)
+        let w = self
+            .weights
+            .get_f32(weight_name)
             .ok_or_else(|| BackendError::OperationFailed(format!("Missing {}", weight_name)))?;
-        let b = self.weights.get_f32(bias_name)
+        let b = self
+            .weights
+            .get_f32(bias_name)
             .ok_or_else(|| BackendError::OperationFailed(format!("Missing {}", bias_name)))?;
 
         let x_buf = self.resolve_buf(input);
@@ -961,7 +1079,12 @@ impl VulkanGpuInference {
         push.extend_from_slice(&self.config.norm_eps.to_le_bytes());
 
         // Single workgroup: entire vector processed by one group
-        self.ctx.dispatch("layer_norm", &[x_buf, &w.buffer, &b.buffer, out_buf], &push, (1, 1, 1))
+        self.ctx.dispatch(
+            "layer_norm",
+            &[x_buf, &w.buffer, &b.buffer, out_buf],
+            &push,
+            (1, 1, 1),
+        )
     }
 
     /// Dispatch either RMSNorm or LayerNorm depending on whether a bias exists
@@ -999,24 +1122,32 @@ impl VulkanGpuInference {
                 DType::Q8_0 => ("dequant_q8_0", 32usize, 34usize),
                 DType::Q4K => ("dequant_q4_k", 256usize, 144usize),
                 DType::Q6K => ("dequant_q6_k", 256usize, 210usize),
-                _ => return Err(BackendError::OperationFailed(format!(
-                    "Unsupported quant type {:?} for {}",
-                    qw.dtype, weight_name
-                ))),
+                _ => {
+                    return Err(BackendError::OperationFailed(format!(
+                        "Unsupported quant type {:?} for {}",
+                        qw.dtype, weight_name
+                    )));
+                }
             };
 
             // Dequant to scratch
             let num_blocks = num_elements / block_size;
             let push = (num_blocks as i32).to_le_bytes();
             let wg = (num_blocks as u32, 1, 1);
-            self.ctx.dispatch(shader, &[&qw.buffer, &self.dequant_scratch], &push, wg)?;
+            self.ctx
+                .dispatch(shader, &[&qw.buffer, &self.dequant_scratch], &push, wg)?;
 
             // vec_mat: x @ dequantized_weight
             let mut push2 = Vec::with_capacity(8);
             push2.extend_from_slice(&(k as i32).to_le_bytes());
             push2.extend_from_slice(&(n as i32).to_le_bytes());
             let wg2 = VulkanContext::workgroup_count_1d(n, 256);
-            self.ctx.dispatch("vec_mat", &[x_buf, &self.dequant_scratch, out_buf], &push2, wg2)?;
+            self.ctx.dispatch(
+                "vec_mat",
+                &[x_buf, &self.dequant_scratch, out_buf],
+                &push2,
+                wg2,
+            )?;
 
             self.apply_bias(bias_name, out_buf, n)?;
             return Ok(());
@@ -1031,24 +1162,35 @@ impl VulkanGpuInference {
             push.extend_from_slice(&(k as i32).to_le_bytes());
             push.extend_from_slice(&(n as i32).to_le_bytes());
             let wg = VulkanContext::workgroup_count_1d(n, 256);
-            self.ctx.dispatch("vec_mat", &[x_buf, &w.buffer, out_buf], &push, wg)?;
+            self.ctx
+                .dispatch("vec_mat", &[x_buf, &w.buffer, out_buf], &push, wg)?;
 
             self.apply_bias(bias_name, out_buf, n)?;
             return Ok(());
         }
 
-        Err(BackendError::OperationFailed(format!("Missing weight {}", weight_name)))
+        Err(BackendError::OperationFailed(format!(
+            "Missing weight {}",
+            weight_name
+        )))
     }
 
-    fn apply_bias(&self, bias_name: Option<&str>, out_buf: &GpuBuffer, n: usize) -> BackendResult<()> {
+    fn apply_bias(
+        &self,
+        bias_name: Option<&str>,
+        out_buf: &GpuBuffer,
+        n: usize,
+    ) -> BackendResult<()> {
         if let Some(bn) = bias_name {
             if let Some(bias) = self.weights.get_f32(bn) {
                 let push = (n as i32).to_le_bytes();
                 let wg = VulkanContext::workgroup_count_1d(n, 256);
                 // add: out = out + bias → need temp
                 // We use moe_temp as scratch for bias add
-                self.ctx.dispatch("add", &[out_buf, &bias.buffer, &self.moe_temp], &push, wg)?;
-                self.ctx.copy_buffer(&self.moe_temp, out_buf, bytes_of_f32(n))?;
+                self.ctx
+                    .dispatch("add", &[out_buf, &bias.buffer, &self.moe_temp], &push, wg)?;
+                self.ctx
+                    .copy_buffer(&self.moe_temp, out_buf, bytes_of_f32(n))?;
             }
         }
         Ok(())
@@ -1061,7 +1203,13 @@ impl VulkanGpuInference {
         self.ctx.dispatch("add", &[a, b, out], &push, wg)
     }
 
-    fn dispatch_mul(&self, a: &GpuBuffer, b: &GpuBuffer, out: &GpuBuffer, n: usize) -> BackendResult<()> {
+    fn dispatch_mul(
+        &self,
+        a: &GpuBuffer,
+        b: &GpuBuffer,
+        out: &GpuBuffer,
+        n: usize,
+    ) -> BackendResult<()> {
         let push = (n as i32).to_le_bytes();
         let wg = VulkanContext::workgroup_count_1d(n, 256);
         self.ctx.dispatch("mul", &[a, b, out], &push, wg)
@@ -1070,18 +1218,26 @@ impl VulkanGpuInference {
     fn dispatch_silu(&self, buf: &GpuBuffer, n: usize) -> BackendResult<()> {
         let push = (n as i32).to_le_bytes();
         let wg = VulkanContext::workgroup_count_1d(n, 256);
-        self.ctx.dispatch("silu", &[buf, &self.moe_temp], &push, wg)?;
+        self.ctx
+            .dispatch("silu", &[buf, &self.moe_temp], &push, wg)?;
         self.ctx.copy_buffer(&self.moe_temp, buf, bytes_of_f32(n))
     }
 
     fn dispatch_gelu(&self, buf: &GpuBuffer, n: usize) -> BackendResult<()> {
         let push = (n as i32).to_le_bytes();
         let wg = VulkanContext::workgroup_count_1d(n, 256);
-        self.ctx.dispatch("gelu", &[buf, &self.moe_temp], &push, wg)?;
+        self.ctx
+            .dispatch("gelu", &[buf, &self.moe_temp], &push, wg)?;
         self.ctx.copy_buffer(&self.moe_temp, buf, bytes_of_f32(n))
     }
 
-    fn dispatch_scale(&self, input: &GpuBuffer, scalar: f32, output: &GpuBuffer, n: usize) -> BackendResult<()> {
+    fn dispatch_scale(
+        &self,
+        input: &GpuBuffer,
+        scalar: f32,
+        output: &GpuBuffer,
+        n: usize,
+    ) -> BackendResult<()> {
         let mut push = Vec::with_capacity(8);
         push.extend_from_slice(&(n as i32).to_le_bytes());
         push.extend_from_slice(&scalar.to_le_bytes());
@@ -1126,9 +1282,11 @@ impl VulkanGpuInference {
         scale: f32,
         softcap: f32,
     ) -> BackendResult<()> {
-        let k_cache = self.k_caches[layer_idx].as_ref()
+        let k_cache = self.k_caches[layer_idx]
+            .as_ref()
             .ok_or_else(|| BackendError::OperationFailed("Missing K cache".into()))?;
-        let v_cache = self.v_caches[layer_idx].as_ref()
+        let v_cache = self.v_caches[layer_idx]
+            .as_ref()
             .ok_or_else(|| BackendError::OperationFailed("Missing V cache".into()))?;
 
         let mut push = Vec::with_capacity(28);
@@ -1206,7 +1364,11 @@ fn upload_layer_weights(
     layer: &TransformerLayer,
 ) -> BackendResult<()> {
     // Attention norm
-    store.upload_f32(ctx, &format!("blk.{}.attn_norm.weight", i), layer.attn_norm.weight())?;
+    store.upload_f32(
+        ctx,
+        &format!("blk.{}.attn_norm.weight", i),
+        layer.attn_norm.weight(),
+    )?;
     if let Some(bias) = layer.attn_norm.bias() {
         store.upload_f32(ctx, &format!("blk.{}.attn_norm.bias", i), bias)?;
     }
@@ -1216,7 +1378,11 @@ fn upload_layer_weights(
         store.upload_auto(ctx, &format!("blk.{}.attn_q.weight", i), &attn.wq.weight)?;
         store.upload_auto(ctx, &format!("blk.{}.attn_k.weight", i), &attn.wk.weight)?;
         store.upload_auto(ctx, &format!("blk.{}.attn_v.weight", i), &attn.wv.weight)?;
-        store.upload_auto(ctx, &format!("blk.{}.attn_output.weight", i), &attn.wo.weight)?;
+        store.upload_auto(
+            ctx,
+            &format!("blk.{}.attn_output.weight", i),
+            &attn.wo.weight,
+        )?;
 
         if let Some(ref bias) = attn.wq.bias {
             store.upload_f32(ctx, &format!("blk.{}.attn_q.bias", i), bias)?;
@@ -1234,14 +1400,22 @@ fn upload_layer_weights(
 
     // Post-attention norm
     if let Some(ref norm) = layer.post_attn_norm {
-        store.upload_f32(ctx, &format!("blk.{}.post_attention_norm.weight", i), norm.weight())?;
+        store.upload_f32(
+            ctx,
+            &format!("blk.{}.post_attention_norm.weight", i),
+            norm.weight(),
+        )?;
         if let Some(bias) = norm.bias() {
             store.upload_f32(ctx, &format!("blk.{}.post_attention_norm.bias", i), bias)?;
         }
     }
 
     // FFN norm
-    store.upload_f32(ctx, &format!("blk.{}.ffn_norm.weight", i), layer.ffn_norm.weight())?;
+    store.upload_f32(
+        ctx,
+        &format!("blk.{}.ffn_norm.weight", i),
+        layer.ffn_norm.weight(),
+    )?;
     if let Some(bias) = layer.ffn_norm.bias() {
         store.upload_f32(ctx, &format!("blk.{}.ffn_norm.bias", i), bias)?;
     }
@@ -1250,13 +1424,25 @@ fn upload_layer_weights(
     match &layer.ffn_layer {
         FfnLayer::Identity => {}
         FfnLayer::Dense(ffn) => {
-            store.upload_auto(ctx, &format!("blk.{}.ffn_gate.weight", i), &ffn.w_gate.weight)?;
+            store.upload_auto(
+                ctx,
+                &format!("blk.{}.ffn_gate.weight", i),
+                &ffn.w_gate.weight,
+            )?;
             store.upload_auto(ctx, &format!("blk.{}.ffn_up.weight", i), &ffn.w_up.weight)?;
-            store.upload_auto(ctx, &format!("blk.{}.ffn_down.weight", i), &ffn.w_down.weight)?;
+            store.upload_auto(
+                ctx,
+                &format!("blk.{}.ffn_down.weight", i),
+                &ffn.w_down.weight,
+            )?;
         }
         FfnLayer::NoGate(ffn) => {
             store.upload_auto(ctx, &format!("blk.{}.ffn_up.weight", i), &ffn.w_up.weight)?;
-            store.upload_auto(ctx, &format!("blk.{}.ffn_down.weight", i), &ffn.w_down.weight)?;
+            store.upload_auto(
+                ctx,
+                &format!("blk.{}.ffn_down.weight", i),
+                &ffn.w_down.weight,
+            )?;
             if let Some(ref bias) = ffn.w_up.bias {
                 store.upload_f32(ctx, &format!("blk.{}.ffn_up.bias", i), bias)?;
             }
@@ -1265,12 +1451,28 @@ fn upload_layer_weights(
             }
         }
         FfnLayer::Moe(moe) => {
-            store.upload_auto(ctx, &format!("blk.{}.ffn_gate_inp.weight", i), &moe.router.weight)?;
+            store.upload_auto(
+                ctx,
+                &format!("blk.{}.ffn_gate_inp.weight", i),
+                &moe.router.weight,
+            )?;
             // Shared expert weights
             for (se_idx, se) in moe.shared_experts.iter().enumerate() {
-                store.upload_auto(ctx, &format!("blk.{}.ffn_gate_shexp.{}.weight", i, se_idx), &se.gate_proj)?;
-                store.upload_auto(ctx, &format!("blk.{}.ffn_up_shexp.{}.weight", i, se_idx), &se.up_proj)?;
-                store.upload_auto(ctx, &format!("blk.{}.ffn_down_shexp.{}.weight", i, se_idx), &se.down_proj)?;
+                store.upload_auto(
+                    ctx,
+                    &format!("blk.{}.ffn_gate_shexp.{}.weight", i, se_idx),
+                    &se.gate_proj,
+                )?;
+                store.upload_auto(
+                    ctx,
+                    &format!("blk.{}.ffn_up_shexp.{}.weight", i, se_idx),
+                    &se.up_proj,
+                )?;
+                store.upload_auto(
+                    ctx,
+                    &format!("blk.{}.ffn_down_shexp.{}.weight", i, se_idx),
+                    &se.down_proj,
+                )?;
             }
             if let Some(ref gate) = moe.shared_expert_gate {
                 store.upload_f32(ctx, &format!("blk.{}.ffn_gate_shexp_gate", i), gate)?;
@@ -1280,7 +1482,11 @@ fn upload_layer_weights(
 
     // Post-FFN norm (Gemma2)
     if let Some(ref norm) = layer.post_ffn_norm {
-        store.upload_f32(ctx, &format!("blk.{}.post_ffw_norm.weight", i), norm.weight())?;
+        store.upload_f32(
+            ctx,
+            &format!("blk.{}.post_ffw_norm.weight", i),
+            norm.weight(),
+        )?;
         if let Some(bias) = norm.bias() {
             store.upload_f32(ctx, &format!("blk.{}.post_ffw_norm.bias", i), bias)?;
         }
