@@ -18,7 +18,7 @@ pub struct Codebook {
 
 /// Lloyd-Max centroids for N(0,1) at various bit widths.
 /// These are the standard optimal quantizer reconstruction levels.
-const LLOYD_MAX_1BIT: &[f32] = &[-0.7978845608, 0.7978845608];
+const LLOYD_MAX_1BIT: &[f32] = &[-0.797_884_6, 0.797_884_6];
 
 const LLOYD_MAX_2BIT: &[f32] = &[-1.510_232_6, -0.452_842_7, 0.452_842_7, 1.510_232_6];
 
@@ -39,13 +39,13 @@ const BOUNDARIES_1BIT: &[f32] = &[0.0];
 const BOUNDARIES_2BIT: &[f32] = &[-0.981_537_65, 0.0, 0.981_537_65];
 
 const BOUNDARIES_3BIT: &[f32] = &[
-    -1.748_174_15,
-    -1.050_157_05,
+    -1.748_174_2,
+    -1.050_157_1,
     -0.500_735_35,
     0.0,
     0.500_735_35,
-    1.050_157_05,
-    1.748_174_15,
+    1.050_157_1,
+    1.748_174_2,
 ];
 
 impl Codebook {
@@ -262,9 +262,9 @@ impl Codebook {
     /// Bytes required to store `count` packed indices.
     pub fn packed_bytes(&self, count: usize) -> usize {
         match self.bits {
-            1 => (count + 7) / 8,
-            2 => (count + 3) / 4,
-            3 => ((count + 7) / 8) * 3,
+            1 => count.div_ceil(8),
+            2 => count.div_ceil(4),
+            3 => count.div_ceil(8) * 3,
             _ => unreachable!(),
         }
     }

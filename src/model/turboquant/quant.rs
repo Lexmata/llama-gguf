@@ -185,7 +185,7 @@ impl TurboQuantEngine {
     pub fn bytes_per_entry(&self) -> usize {
         let codebook_bytes = self.codebook.packed_bytes(self.padded_dim);
         if self.qjl.is_some() {
-            let qjl_words = (self.padded_dim + 63) / 64;
+            let qjl_words = self.padded_dim.div_ceil(64);
             codebook_bytes + qjl_words * 8 + 4 // +4 for residual norm f32
         } else {
             codebook_bytes

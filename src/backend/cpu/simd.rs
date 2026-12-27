@@ -377,12 +377,11 @@ pub fn axpy_f32(alpha: f32, x: &[f32], y: &mut [f32]) {
         unsafe {
             axpy_f32_neon(alpha, x, y);
         }
-        return;
     }
 
-    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
-    for i in 0..x.len() {
-        y[i] += alpha * x[i];
+    #[cfg(not(target_arch = "aarch64"))]
+    for (yi, &xi) in y.iter_mut().zip(x) {
+        *yi += alpha * xi;
     }
 }
 
@@ -613,13 +612,11 @@ pub fn silu_mul_inplace(gate: &mut [f32], up: &[f32]) {
         unsafe {
             silu_mul_inplace_neon(gate, up);
         }
-        return;
     }
 
-    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
-    for i in 0..gate.len() {
-        let x = gate[i];
-        gate[i] = x / (1.0 + (-x).exp()) * up[i];
+    #[cfg(not(target_arch = "aarch64"))]
+    for (g, &u) in gate.iter_mut().zip(up) {
+        *g = *g / (1.0 + (-*g).exp()) * u;
     }
 }
 

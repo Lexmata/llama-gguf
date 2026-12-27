@@ -645,7 +645,7 @@ pub fn quantize_q3_k(input: &[f32; 256]) -> BlockQ3K {
     let mut qs = [0u8; 64];
     let mut hmask = [0u8; 32];
 
-    for i in 0..16 {
+    for (i, scale_signed) in scales_signed.iter_mut().enumerate() {
         let offset = i * 16;
         let group = &input[offset..offset + 16];
 
@@ -656,13 +656,12 @@ pub fn quantize_q3_k(input: &[f32; 256]) -> BlockQ3K {
         let scale_f = if gmax > 1e-10 { gmax / 3.0 / d } else { 0.0 };
         let sc = (scale_f.clamp(-32.0, 31.0).round() as i32 + 32) as u8 & 0x3F;
         let sc_signed = (sc as i8).wrapping_sub(32);
-        scales_signed[i] = sc_signed;
+        *scale_signed = sc_signed;
 
         let scale = d * sc_signed as f32;
         let id_scale = if scale != 0.0 { 1.0 / scale } else { 0.0 };
 
-        for j in 0..16 {
-            let v = group[j];
+        for (j, &v) in group.iter().enumerate() {
             let q = (v * id_scale).round().clamp(-4.0, 3.0) as i32 + 4;
             let q = q.clamp(0, 7) as u8;
 

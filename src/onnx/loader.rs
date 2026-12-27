@@ -506,8 +506,8 @@ fn convert_f16_to_f32(f16_bytes: &[u8]) -> Vec<u8> {
     let n_elements = f16_bytes.len() / 2;
     let mut f32_bytes = Vec::with_capacity(n_elements * 4);
 
-    for chunk in f16_bytes.chunks_exact(2) {
-        let bits = u16::from_le_bytes([chunk[0], chunk[1]]);
+    for &chunk in f16_bytes.as_chunks::<2>().0 {
+        let bits = u16::from_le_bytes(chunk);
         let f32_val = f16_bits_to_f32(bits);
         f32_bytes.extend_from_slice(&f32_val.to_le_bytes());
     }
@@ -520,8 +520,8 @@ fn convert_bf16_to_f32(bf16_bytes: &[u8]) -> Vec<u8> {
     let n_elements = bf16_bytes.len() / 2;
     let mut f32_bytes = Vec::with_capacity(n_elements * 4);
 
-    for chunk in bf16_bytes.chunks_exact(2) {
-        let bits = u16::from_le_bytes([chunk[0], chunk[1]]);
+    for &chunk in bf16_bytes.as_chunks::<2>().0 {
+        let bits = u16::from_le_bytes(chunk);
         // BF16 to F32: just shift left by 16 (BF16 is upper 16 bits of F32)
         let f32_bits = (bits as u32) << 16;
         let f32_val = f32::from_bits(f32_bits);

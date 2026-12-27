@@ -75,19 +75,19 @@ impl ShardingPlan {
         world_size: usize,
     ) -> Result<Self, String> {
         // Validate divisibility
-        if num_heads % world_size != 0 {
+        if !num_heads.is_multiple_of(world_size) {
             return Err(format!(
                 "num_heads ({}) must be divisible by world_size ({})",
                 num_heads, world_size
             ));
         }
-        if num_kv_heads % world_size != 0 {
+        if !num_kv_heads.is_multiple_of(world_size) {
             return Err(format!(
                 "num_kv_heads ({}) must be divisible by world_size ({})",
                 num_kv_heads, world_size
             ));
         }
-        if ffn_dim % world_size != 0 {
+        if !ffn_dim.is_multiple_of(world_size) {
             return Err(format!(
                 "ffn_dim ({}) must be divisible by world_size ({})",
                 ffn_dim, world_size
@@ -132,7 +132,7 @@ pub fn shard_weight(
         )));
     }
     let dim_size = shape[dim];
-    if dim_size % world_size != 0 {
+    if !dim_size.is_multiple_of(world_size) {
         return Err(BackendError::InvalidArgument(format!(
             "shape[{}] ({}) must be divisible by world_size ({})",
             dim, dim_size, world_size

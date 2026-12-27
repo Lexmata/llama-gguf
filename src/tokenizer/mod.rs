@@ -457,7 +457,7 @@ impl Tokenizer {
                 }
             })
             .collect();
-        control_token_strings.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+        control_token_strings.sort_by_key(|a| std::cmp::Reverse(a.0.len()));
 
         Ok(Self {
             token_to_id,
@@ -617,12 +617,12 @@ impl Tokenizer {
             let mut matched_id = 0u32;
 
             for (tok_str, tok_id) in &self.control_token_strings {
-                if let Some(pos) = remaining.find(tok_str.as_str()) {
-                    if pos < earliest_pos || (pos == earliest_pos && tok_str.len() > matched_len) {
-                        earliest_pos = pos;
-                        matched_len = tok_str.len();
-                        matched_id = *tok_id;
-                    }
+                if let Some(pos) = remaining.find(tok_str.as_str())
+                    && (pos < earliest_pos || (pos == earliest_pos && tok_str.len() > matched_len))
+                {
+                    earliest_pos = pos;
+                    matched_len = tok_str.len();
+                    matched_id = *tok_id;
                 }
             }
 
@@ -700,22 +700,21 @@ impl Tokenizer {
             }
         }
 
-        if !add_bos {
-            if let Some(PostProcessor::TemplateProcessing { ref single, .. }) = self.post_processor
-            {
-                let mut processed = Vec::new();
-                for elem in single {
-                    match elem {
-                        TemplateElement::SpecialToken { token_id, .. } => {
-                            processed.push(*token_id);
-                        }
-                        TemplateElement::Sequence { .. } => {
-                            processed.extend(&tokens);
-                        }
+        if !add_bos
+            && let Some(PostProcessor::TemplateProcessing { ref single, .. }) = self.post_processor
+        {
+            let mut processed = Vec::new();
+            for elem in single {
+                match elem {
+                    TemplateElement::SpecialToken { token_id, .. } => {
+                        processed.push(*token_id);
+                    }
+                    TemplateElement::Sequence { .. } => {
+                        processed.extend(&tokens);
                     }
                 }
-                return Ok(processed);
             }
+            return Ok(processed);
         }
 
         Ok(tokens)
@@ -1434,8 +1433,8 @@ impl Tokenizer {
         };
 
         let mut token_to_id = HashMap::new();
-        let mut id_to_token = Vec::new();
-        let mut scores = Vec::new();
+        let mut id_to_token: Vec<String>;
+        let scores: Vec<f32>;
         let mut merges = HashMap::new();
         let mut wordpiece_prefix = "##".to_string();
         let mut model_unk_token: Option<String> = None;
@@ -1449,7 +1448,7 @@ impl Tokenizer {
                     .ok_or_else(|| TokenizerError::MissingData("Unigram vocab array".into()))?;
 
                 id_to_token = Vec::with_capacity(vocab_arr.len());
-                scores = Vec::with_capacity(vocab_arr.len());
+                let mut unigram_scores = Vec::with_capacity(vocab_arr.len());
 
                 for (id, entry) in vocab_arr.iter().enumerate() {
                     let arr = entry.as_array().ok_or_else(|| {
@@ -1468,8 +1467,9 @@ impl Tokenizer {
 
                     token_to_id.insert(token.to_string(), id as u32);
                     id_to_token.push(token.to_string());
-                    scores.push(score);
+                    unigram_scores.push(score);
                 }
+                scores = unigram_scores;
 
                 if let Some(unk_id) = model.get("unk_id").and_then(|v| v.as_u64()) {
                     model_unk_token = id_to_token.get(unk_id as usize).cloned();
@@ -1606,31 +1606,31 @@ impl Tokenizer {
         }
 
         // Resolve unk from model section if not found in added_tokens
-        if unk_token_id.is_none() {
-            if let Some(ref unk_str) = model_unk_token {
-                unk_token_id = token_to_id.get(unk_str).copied();
-            }
+        if unk_token_id.is_none()
+            && let Some(ref unk_str) = model_unk_token
+        {
+            unk_token_id = token_to_id.get(unk_str).copied();
         }
 
         // Check post_processor for special token IDs
-        if let Some(post_proc) = root.get("post_processor") {
-            if let Some(special_tokens_map) = post_proc.get("special_tokens") {
-                if let Some(bos_obj) = special_tokens_map
-                    .get("<s>")
-                    .or_else(|| special_tokens_map.get("<|begin_of_text|>"))
-                    && let Some(ids) = bos_obj.get("ids").and_then(|v| v.as_array())
-                    && let Some(id) = ids.first().and_then(|v| v.as_u64())
-                {
-                    bos_token_id = bos_token_id.or(Some(id as u32));
-                }
-                if let Some(eos_obj) = special_tokens_map
-                    .get("</s>")
-                    .or_else(|| special_tokens_map.get("<|end_of_text|>"))
-                    && let Some(ids) = eos_obj.get("ids").and_then(|v| v.as_array())
-                    && let Some(id) = ids.first().and_then(|v| v.as_u64())
-                {
-                    eos_token_id = eos_token_id.or(Some(id as u32));
-                }
+        if let Some(post_proc) = root.get("post_processor")
+            && let Some(special_tokens_map) = post_proc.get("special_tokens")
+        {
+            if let Some(bos_obj) = special_tokens_map
+                .get("<s>")
+                .or_else(|| special_tokens_map.get("<|begin_of_text|>"))
+                && let Some(ids) = bos_obj.get("ids").and_then(|v| v.as_array())
+                && let Some(id) = ids.first().and_then(|v| v.as_u64())
+            {
+                bos_token_id = bos_token_id.or(Some(id as u32));
+            }
+            if let Some(eos_obj) = special_tokens_map
+                .get("</s>")
+                .or_else(|| special_tokens_map.get("<|end_of_text|>"))
+                && let Some(ids) = eos_obj.get("ids").and_then(|v| v.as_array())
+                && let Some(id) = ids.first().and_then(|v| v.as_u64())
+            {
+                eos_token_id = eos_token_id.or(Some(id as u32));
             }
         }
 
@@ -1730,7 +1730,7 @@ impl Tokenizer {
                 }
             })
             .collect();
-        control_token_strings.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+        control_token_strings.sort_by_key(|a| std::cmp::Reverse(a.0.len()));
 
         Ok(Self {
             token_to_id,
@@ -1791,7 +1791,7 @@ impl Tokenizer {
                 let normalizers = value.get("normalizers")?.as_array()?;
                 let parsed: Vec<Normalizer> = normalizers
                     .iter()
-                    .filter_map(|v| Self::parse_normalizer(v))
+                    .filter_map(Self::parse_normalizer)
                     .collect();
                 if parsed.is_empty() {
                     None
@@ -1864,7 +1864,7 @@ impl Tokenizer {
                 let pretokenizers = value.get("pretokenizers")?.as_array()?;
                 let parsed: Vec<PreTokenizer> = pretokenizers
                     .iter()
-                    .filter_map(|v| Self::parse_pre_tokenizer(v))
+                    .filter_map(Self::parse_pre_tokenizer)
                     .collect();
                 if parsed.is_empty() {
                     None
@@ -1931,37 +1931,37 @@ impl Tokenizer {
                 let mut single = Vec::new();
                 let mut pair = Vec::new();
 
-                if let Some(cls) = value.get("cls").and_then(|v| v.as_array()) {
-                    if let (Some(token), Some(id)) = (
+                if let Some(cls) = value.get("cls").and_then(|v| v.as_array())
+                    && let (Some(token), Some(id)) = (
                         cls.first().and_then(|v| v.as_str()),
                         cls.get(1).and_then(|v| v.as_u64()),
-                    ) {
-                        let elem = TemplateElement::SpecialToken {
-                            id: token.to_string(),
-                            token_id: id as u32,
-                        };
-                        single.push(elem.clone());
-                        pair.push(elem);
-                    }
+                    )
+                {
+                    let elem = TemplateElement::SpecialToken {
+                        id: token.to_string(),
+                        token_id: id as u32,
+                    };
+                    single.push(elem.clone());
+                    pair.push(elem);
                 }
 
                 single.push(TemplateElement::Sequence { type_id: 0 });
                 pair.push(TemplateElement::Sequence { type_id: 0 });
 
-                if let Some(sep) = value.get("sep").and_then(|v| v.as_array()) {
-                    if let (Some(token), Some(id)) = (
+                if let Some(sep) = value.get("sep").and_then(|v| v.as_array())
+                    && let (Some(token), Some(id)) = (
                         sep.first().and_then(|v| v.as_str()),
                         sep.get(1).and_then(|v| v.as_u64()),
-                    ) {
-                        let elem = TemplateElement::SpecialToken {
-                            id: token.to_string(),
-                            token_id: id as u32,
-                        };
-                        single.push(elem.clone());
-                        pair.push(elem.clone());
-                        pair.push(TemplateElement::Sequence { type_id: 1 });
-                        pair.push(elem);
-                    }
+                    )
+                {
+                    let elem = TemplateElement::SpecialToken {
+                        id: token.to_string(),
+                        token_id: id as u32,
+                    };
+                    single.push(elem.clone());
+                    pair.push(elem.clone());
+                    pair.push(TemplateElement::Sequence { type_id: 1 });
+                    pair.push(elem);
                 }
 
                 Some(PostProcessor::TemplateProcessing { single, pair })

@@ -1090,11 +1090,11 @@ impl<'a> Iterator for GenerationStream<'a> {
                 for pattern in self.engine.chat_template.stop_patterns() {
                     if combined.contains(pattern) {
                         self.done = true;
-                        if let Some(idx) = combined.find(pattern) {
-                            if idx > self.accumulated.len() {
-                                let before = &combined[self.accumulated.len()..idx];
-                                return Some(Ok(before.to_string()));
-                            }
+                        if let Some(idx) = combined.find(pattern)
+                            && idx > self.accumulated.len()
+                        {
+                            let before = &combined[self.accumulated.len()..idx];
+                            return Some(Ok(before.to_string()));
                         }
                         return None;
                     }

@@ -137,9 +137,11 @@ impl BatchedEngine {
         let tokenizer_clone = tokenizer.clone();
         let backend_clone = backend.clone();
         let queue_count_clone = queue_count.clone();
-        let max_batch_size = config.max_batch_size;
-        let max_seq_len = config.max_seq_len;
-        let eos_token_id = tokenizer.special_tokens.eos_token_id;
+        let limits = LoopLimits {
+            max_batch_size: config.max_batch_size,
+            max_seq_len: config.max_seq_len,
+            eos_token_id: tokenizer.special_tokens.eos_token_id,
+        };
 
         let handle = tokio::spawn(async move {
             run_background_loop(
@@ -148,9 +150,7 @@ impl BatchedEngine {
                 backend_clone,
                 &mut request_rx,
                 queue_count_clone,
-                max_batch_size,
-                max_seq_len,
-                eos_token_id,
+                limits,
             )
             .await;
         });
@@ -196,6 +196,13 @@ impl BatchedEngine {
     }
 }
 
+/// Fixed limits of the background loop.
+struct LoopLimits {
+    max_batch_size: usize,
+    max_seq_len: usize,
+    eos_token_id: u32,
+}
+
 /// Background loop: receive requests, process active sequences, send results.
 async fn run_background_loop(
     model: Arc<dyn Model>,
@@ -203,10 +210,13 @@ async fn run_background_loop(
     backend: Arc<dyn Backend>,
     request_rx: &mut mpsc::Receiver<BatchCommand>,
     queue_count: Arc<Mutex<usize>>,
-    max_batch_size: usize,
-    max_seq_len: usize,
-    eos_token_id: u32,
+    limits: LoopLimits,
 ) {
+    let LoopLimits {
+        max_batch_size,
+        max_seq_len,
+        eos_token_id,
+    } = limits;
     let mut active: Vec<ActiveSequence> = Vec::with_capacity(max_batch_size);
     let mut pending: Vec<BatchRequest> = Vec::new();
     let mut shutdown = false;
@@ -365,10 +375,10 @@ fn step_sequence(
     eos_token_id: u32,
 ) -> Result<Option<(u32, String)>, crate::model::ModelError> {
     // Check EOS from last token
-    if let Some(&last) = seq.tokens.last() {
-        if last == eos_token_id {
-            return Ok(None);
-        }
+    if let Some(&last) = seq.tokens.last()
+        && last == eos_token_id
+    {
+        return Ok(None);
     }
 
     if seq.generated >= seq.max_tokens {

@@ -34,7 +34,10 @@ pub enum BetaAlphaProjection {
     /// Combined beta+alpha projection (Qwen3Next DeltaNet): [hidden_size, 2 * num_v_heads]
     Combined(Linear),
     /// Separate beta and alpha projections (Qwen3.5): each [hidden_size, num_v_heads]
-    Separate { beta: Linear, alpha: Linear },
+    Separate {
+        beta: Box<Linear>,
+        alpha: Box<Linear>,
+    },
 }
 
 /// Gated DeltaNet layer for recurrent (non-attention) layers.

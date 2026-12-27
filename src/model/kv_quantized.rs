@@ -468,7 +468,7 @@ fn quantize_fp8_e5m2(value: f32) -> u8 {
     if e5m2_exp > 31 {
         return (sign << 7) | 0x7C;
     }
-    if (e5m2_exp >= -1) && (e5m2_exp <= 0) {
+    if (-1..=0).contains(&e5m2_exp) {
         let shift_bits = (2 + e5m2_exp) as u32;
         let mask = 0x3u32 >> (0i32.saturating_sub(e5m2_exp) as u32);
         let e5m2_mantissa = ((mantissa >> (24 - shift_bits)) & mask) as u8;

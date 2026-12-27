@@ -186,10 +186,8 @@ fn dequantize_to_f32(
             if data.len() < n_elements * 2 {
                 return Err(GgufError::InvalidData("BF16 data too short".into()));
             }
-            for i in 0..n_elements {
-                let offset = i * 2;
-                let bits = u16::from_le_bytes([data[offset], data[offset + 1]]);
-                output[i] = half::bf16::from_bits(bits).to_f32();
+            for (out, &bytes) in output[..n_elements].iter_mut().zip(data.as_chunks::<2>().0) {
+                *out = half::bf16::from_bits(u16::from_le_bytes(bytes)).to_f32();
             }
         }
         GgmlType::Q4_0 => {
@@ -348,7 +346,7 @@ fn quantize_from_f32(data: &[f32], target: GgmlType) -> Result<Vec<u8>, GgufErro
     let n_elements = data.len();
     let block_size = target.block_size();
 
-    if n_elements % block_size != 0 {
+    if !n_elements.is_multiple_of(block_size) {
         return Err(GgufError::InvalidData(format!(
             "Element count {} not divisible by block size {}",
             n_elements, block_size

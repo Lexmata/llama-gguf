@@ -180,20 +180,15 @@ impl KVCache {
 }
 
 /// Which KV cache implementation to use.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum KVCacheType {
     /// Standard f32 KV cache (default).
+    #[default]
     F32,
     /// TurboQuant MSE: Hadamard rotation + scalar quantization (biased, lower overhead).
     TurboQuantMSE { bits: u8 },
     /// TurboQuant prod: MSE + QJL correction (unbiased, higher accuracy).
     TurboQuantProd { bits: u8 },
-}
-
-impl Default for KVCacheType {
-    fn default() -> Self {
-        Self::F32
-    }
 }
 
 impl KVCacheType {

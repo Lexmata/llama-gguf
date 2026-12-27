@@ -66,9 +66,7 @@ impl HadamardRotation {
         for i in 0..self.dim {
             out[i] = x[i] * self.signs[i];
         }
-        for i in self.dim..self.padded_dim {
-            out[i] = 0.0;
-        }
+        out[self.dim..].fill(0.0);
 
         fast_walsh_hadamard(out);
 

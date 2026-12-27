@@ -417,7 +417,6 @@ impl ModelLoader {
                     let q_size = num_heads * head_dim;
                     let k_size = num_heads * head_dim;
                     let v_size = num_heads * head_dim;
-                    let total = q_size + k_size + v_size;
 
                     let qkv_f32 = if qkv.dtype() == DType::F32 {
                         qkv.as_f32()?.to_vec()
@@ -590,10 +589,9 @@ impl ModelLoader {
                 dt_rank: self.config.ssm_dt_rank,
                 conv_kernel: self.config.ssm_conv_kernel.max(1),
             }))
-        } else if let Some(dn) = self.deltanet_config() {
-            Some(super::deltanet::RecurrentConfig::DeltaNet(dn))
         } else {
-            None
+            self.deltanet_config()
+                .map(super::deltanet::RecurrentConfig::DeltaNet)
         }
     }
 
@@ -889,7 +887,6 @@ impl ModelLoader {
         let q_size = num_heads * head_dim;
         let k_size = num_kv_heads * head_dim;
         let v_size = num_kv_heads * head_dim;
-        let total_out = q_size + k_size + v_size;
 
         // QKV bias
         let qkv_bias = self.try_load_tensor(&format!("{}.attn_qkv.bias", prefix));
@@ -1062,8 +1059,8 @@ impl ModelLoader {
                 let beta_w = self.load_tensor(&format!("{}.ssm_beta.weight", prefix))?;
                 let alpha_w = self.load_tensor(&format!("{}.ssm_alpha.weight", prefix))?;
                 BetaAlphaProjection::Separate {
-                    beta: Linear::new(beta_w, None)?,
-                    alpha: Linear::new(alpha_w, None)?,
+                    beta: Box::new(Linear::new(beta_w, None)?),
+                    alpha: Box::new(Linear::new(alpha_w, None)?),
                 }
             };
 
@@ -1247,9 +1244,11 @@ impl ModelLoader {
                     let raw = t.data();
                     let f32_vals: Vec<f32> = match t.dtype() {
                         DType::BF16 => raw
-                            .chunks_exact(2)
-                            .map(|c| {
-                                let bits = u16::from_le_bytes([c[0], c[1]]);
+                            .as_chunks::<2>()
+                            .0
+                            .iter()
+                            .map(|&c| {
+                                let bits = u16::from_le_bytes(c);
                                 f32::from_bits((bits as u32) << 16)
                             })
                             .collect(),

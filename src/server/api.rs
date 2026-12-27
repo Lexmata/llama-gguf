@@ -260,8 +260,13 @@ pub(crate) fn select_model_and_backend(
         );
     }
 
-    let architecture = model.architecture();
-    let max_seq_len = config.max_seq_len;
+    #[cfg(any(
+        feature = "cuda",
+        feature = "vulkan",
+        all(feature = "metal", target_os = "macos"),
+        all(feature = "dx12", target_os = "windows")
+    ))]
+    let (architecture, max_seq_len) = (model.architecture(), config.max_seq_len);
 
     #[cfg(feature = "cuda")]
     {
