@@ -145,6 +145,11 @@ jobs:
           CARGO_ARGS: ${{ matrix.cargo_args }}
         run: cargo build $CARGO_ARGS
 
+      - name: Enable pgvector
+        env:
+          PGPASSWORD: testpass
+        run: psql -h localhost -p 5434 -U postgres -d ragtest -c 'CREATE EXTENSION IF NOT EXISTS vector'
+
       - name: Test
         env:
           CARGO_ARGS: ${{ matrix.cargo_args }}
