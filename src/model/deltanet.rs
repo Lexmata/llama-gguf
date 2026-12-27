@@ -32,7 +32,7 @@ pub struct DeltaNetConfig {
 /// Beta/alpha projection: combined or separate (Qwen3.5 uses separate tensors).
 pub enum BetaAlphaProjection {
     /// Combined beta+alpha projection (Qwen3Next DeltaNet): [hidden_size, 2 * num_v_heads]
-    Combined(Linear),
+    Combined(Box<Linear>),
     /// Separate beta and alpha projections (Qwen3.5): each [hidden_size, num_v_heads]
     Separate {
         beta: Box<Linear>,

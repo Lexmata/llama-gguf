@@ -1054,7 +1054,7 @@ impl ModelLoader {
 
         let ssm_ba =
             if let Some(ba_weight) = self.try_load_tensor(&format!("{}.ssm_ba.weight", prefix)) {
-                BetaAlphaProjection::Combined(Linear::new(ba_weight, None)?)
+                BetaAlphaProjection::Combined(Box::new(Linear::new(ba_weight, None)?))
             } else {
                 let beta_w = self.load_tensor(&format!("{}.ssm_beta.weight", prefix))?;
                 let alpha_w = self.load_tensor(&format!("{}.ssm_alpha.weight", prefix))?;

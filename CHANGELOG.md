@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Dependencies with open security advisories updated, among them `rusqlite` 0.41 for the `rag-sqlite` feature
-- `BetaAlphaProjection::Separate` boxes both projections
+- `BetaAlphaProjection` boxes its projections
 
 ### Fixed
 

@@ -369,6 +369,8 @@ pub(crate) fn select_model_and_backend(
         all(feature = "dx12", target_os = "windows")
     )))]
     {
+        // Only the GPU backends read the config
+        let _ = config;
         eprintln!(
             "LLAMA_GPU=1 but no GPU backend compiled. Build with --features cuda/vulkan/metal/dx12"
         );
