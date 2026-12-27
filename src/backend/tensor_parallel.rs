@@ -6,8 +6,8 @@
 //! All-reduce is used to synchronize after each layer.
 
 use crate::backend::{BackendError, BackendResult};
-use crate::tensor::{compute_strides, Tensor};
 pub use crate::tensor::DType;
+use crate::tensor::{Tensor, compute_strides};
 
 /// Trait for tensor parallel communication primitives
 pub trait TensorParallel: Send + Sync {
@@ -177,7 +177,11 @@ pub fn shard_weight(
         let mut in_idx = out_idx.clone();
         in_idx[dim] += start_idx;
         // Compute input linear index
-        let in_linear: usize = in_idx.iter().zip(in_strides.iter()).map(|(i, s)| i * s).sum();
+        let in_linear: usize = in_idx
+            .iter()
+            .zip(in_strides.iter())
+            .map(|(i, s)| i * s)
+            .sum();
         let src_off = in_linear * elem_size;
         let dst_off = out_linear * elem_size;
         out_data[dst_off..dst_off + elem_size]
@@ -356,23 +360,41 @@ mod tests {
         let shard0 = shard_weight(&weight, 0, 0, 2).unwrap();
         assert_eq!(shard0.shape(), &[4, 4]);
         let s0 = shard0.as_f32().unwrap();
-        assert_eq!(s0, &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0]);
+        assert_eq!(
+            s0,
+            &[
+                0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0,
+                15.0
+            ]
+        );
 
         let shard1 = shard_weight(&weight, 0, 1, 2).unwrap();
         assert_eq!(shard1.shape(), &[4, 4]);
         let s1 = shard1.as_f32().unwrap();
-        assert_eq!(s1, &[16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0, 30.0, 31.0]);
+        assert_eq!(
+            s1,
+            &[
+                16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0,
+                30.0, 31.0
+            ]
+        );
     }
 
     #[test]
     fn test_merge_shards() {
         let shard0 = Tensor::from_f32(
-            &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0],
+            &[
+                0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0,
+                15.0,
+            ],
             vec![4, 4],
         )
         .unwrap();
         let shard1 = Tensor::from_f32(
-            &[16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0, 30.0, 31.0],
+            &[
+                16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0,
+                30.0, 31.0,
+            ],
             vec![4, 4],
         )
         .unwrap();

@@ -6,10 +6,8 @@
 use tokio::runtime::Handle;
 
 use crate::backend::Backend;
-use crate::model::{
-    Architecture, InferenceContext, Model, ModelConfig, ModelError, ModelResult,
-};
 use crate::model::layers::{Linear, NormLayer};
+use crate::model::{Architecture, InferenceContext, Model, ModelConfig, ModelError, ModelResult};
 use crate::tensor::{DType, Tensor};
 
 use super::pipeline::PipelineExecutor;
@@ -102,9 +100,7 @@ impl Model for DistributedModel {
         // We need to call async pipeline.forward() from sync Model::forward().
         // Use the tokio runtime handle from the current async context.
         let handle = Handle::try_current().map_err(|_| {
-            ModelError::ConfigError(
-                "distributed model requires a tokio runtime".into(),
-            )
+            ModelError::ConfigError("distributed model requires a tokio runtime".into())
         })?;
 
         let mut hidden_buf = vec![0.0f32; hidden_size];

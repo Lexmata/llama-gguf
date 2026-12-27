@@ -309,10 +309,7 @@ mod tests {
         cb.dequantize_vector(&packed, 128, &mut deq);
         assert_eq!(deq.len(), 128);
         for (&orig, &dec) in data.iter().zip(deq.iter()) {
-            assert!(
-                (orig - dec).abs() < 0.1,
-                "orig={orig}, dec={dec}"
-            );
+            assert!((orig - dec).abs() < 0.1, "orig={orig}, dec={dec}");
         }
     }
 

@@ -74,15 +74,18 @@ impl Normalizer {
             Self::Lowercase => text.to_lowercase(),
             Self::Strip { left, right } => {
                 let s = if *left { text.trim_start() } else { text };
-                if *right { s.trim_end().to_string() } else { s.to_string() }
+                if *right {
+                    s.trim_end().to_string()
+                } else {
+                    s.to_string()
+                }
             }
             Self::Prepend(prefix) => format!("{}{}", prefix, text),
             Self::Replace { pattern, content } => text.replace(pattern.as_str(), content.as_str()),
-            Self::StripAccents => {
-                text.nfkd()
-                    .filter(|c| !unicode_normalization::char::is_combining_mark(*c))
-                    .collect()
-            }
+            Self::StripAccents => text
+                .nfkd()
+                .filter(|c| !unicode_normalization::char::is_combining_mark(*c))
+                .collect(),
             Self::Sequence(normalizers) => {
                 let mut result = text.to_string();
                 for n in normalizers {
@@ -102,7 +105,10 @@ pub enum PreTokenizer {
     /// Split on whitespace boundaries
     Whitespace,
     /// SentencePiece metaspace handling
-    Metaspace { replacement: char, add_prefix_space: bool },
+    Metaspace {
+        replacement: char,
+        add_prefix_space: bool,
+    },
     /// Split around punctuation characters
     Punctuation,
     /// Split digits
@@ -133,10 +139,11 @@ impl PreTokenizer {
                 }
                 tokens
             }
-            Self::Whitespace => {
-                text.split_whitespace().map(|s| s.to_string()).collect()
-            }
-            Self::Metaspace { replacement, add_prefix_space } => {
+            Self::Whitespace => text.split_whitespace().map(|s| s.to_string()).collect(),
+            Self::Metaspace {
+                replacement,
+                add_prefix_space,
+            } => {
                 let text = if *add_prefix_space && !text.starts_with(' ') {
                     format!(" {}", text)
                 } else {
@@ -225,7 +232,9 @@ pub enum PostProcessor {
         single: Vec<TemplateElement>,
         pair: Vec<TemplateElement>,
     },
-    ByteLevel { trim_offsets: bool },
+    ByteLevel {
+        trim_offsets: bool,
+    },
 }
 
 /// Special token IDs
@@ -394,15 +403,12 @@ impl Tokenizer {
 
         // GPT-2 style tokenizers use byte-level BPE with a unicode mapping
         let uses_gpt2_bytes = model_str == "gpt2"
-            || gguf
-                .data
-                .get_string("tokenizer.ggml.pre")
-                .is_some_and(|p| {
-                    matches!(
-                        p,
-                        "qwen2" | "gpt-2" | "gpt2" | "starcoder" | "deepseek-llm" | "deepseek-coder"
-                    )
-                });
+            || gguf.data.get_string("tokenizer.ggml.pre").is_some_and(|p| {
+                matches!(
+                    p,
+                    "qwen2" | "gpt-2" | "gpt2" | "starcoder" | "deepseek-llm" | "deepseek-coder"
+                )
+            });
 
         // Load vocabulary
         let tokens = Self::load_tokens(gguf)?;
@@ -612,9 +618,7 @@ impl Tokenizer {
 
             for (tok_str, tok_id) in &self.control_token_strings {
                 if let Some(pos) = remaining.find(tok_str.as_str()) {
-                    if pos < earliest_pos
-                        || (pos == earliest_pos && tok_str.len() > matched_len)
-                    {
+                    if pos < earliest_pos || (pos == earliest_pos && tok_str.len() > matched_len) {
                         earliest_pos = pos;
                         matched_len = tok_str.len();
                         matched_id = *tok_id;
@@ -697,7 +701,8 @@ impl Tokenizer {
         }
 
         if !add_bos {
-            if let Some(PostProcessor::TemplateProcessing { ref single, .. }) = self.post_processor {
+            if let Some(PostProcessor::TemplateProcessing { ref single, .. }) = self.post_processor
+            {
                 let mut processed = Vec::new();
                 for elem in single {
                     match elem {
@@ -835,7 +840,11 @@ impl Tokenizer {
                 continue;
             }
 
-            let mapped: String = segment.as_bytes().iter().map(|&b| b2u[b as usize]).collect();
+            let mapped: String = segment
+                .as_bytes()
+                .iter()
+                .map(|&b| b2u[b as usize])
+                .collect();
 
             if let Some(&id) = self.token_to_id.get(&mapped) {
                 result.push(id);
@@ -888,8 +897,7 @@ impl Tokenizer {
                 chunks.push(chunk);
             } else if ch == '\n' || ch == '\r' || ch == '\t' {
                 let mut chunk = String::new();
-                while i < chars.len()
-                    && (chars[i] == '\n' || chars[i] == '\r' || chars[i] == '\t')
+                while i < chars.len() && (chars[i] == '\n' || chars[i] == '\r' || chars[i] == '\t')
                 {
                     chunk.push(chars[i]);
                     i += 1;
@@ -1438,9 +1446,7 @@ impl Tokenizer {
                 let vocab_arr = model
                     .get("vocab")
                     .and_then(|v| v.as_array())
-                    .ok_or_else(|| {
-                        TokenizerError::MissingData("Unigram vocab array".into())
-                    })?;
+                    .ok_or_else(|| TokenizerError::MissingData("Unigram vocab array".into()))?;
 
                 id_to_token = Vec::with_capacity(vocab_arr.len());
                 scores = Vec::with_capacity(vocab_arr.len());
@@ -1452,19 +1458,13 @@ impl Tokenizer {
                             id
                         ))
                     })?;
-                    let token = arr
-                        .first()
-                        .and_then(|v| v.as_str())
-                        .ok_or_else(|| {
-                            TokenizerError::MissingData(format!(
-                                "Unigram vocab entry {} missing token",
-                                id
-                            ))
-                        })?;
-                    let score = arr
-                        .get(1)
-                        .and_then(|v| v.as_f64())
-                        .unwrap_or(0.0) as f32;
+                    let token = arr.first().and_then(|v| v.as_str()).ok_or_else(|| {
+                        TokenizerError::MissingData(format!(
+                            "Unigram vocab entry {} missing token",
+                            id
+                        ))
+                    })?;
+                    let score = arr.get(1).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
 
                     token_to_id.insert(token.to_string(), id as u32);
                     id_to_token.push(token.to_string());
@@ -1480,9 +1480,7 @@ impl Tokenizer {
                 let vocab_obj = model
                     .get("vocab")
                     .and_then(|v| v.as_object())
-                    .ok_or_else(|| {
-                        TokenizerError::MissingData("WordPiece vocab object".into())
-                    })?;
+                    .ok_or_else(|| TokenizerError::MissingData("WordPiece vocab object".into()))?;
 
                 let vocab_size = vocab_obj.len();
                 id_to_token = vec![String::new(); vocab_size];
@@ -1514,9 +1512,7 @@ impl Tokenizer {
                 let vocab_obj = model
                     .get("vocab")
                     .and_then(|v| v.as_object())
-                    .ok_or_else(|| {
-                        TokenizerError::MissingData("BPE vocab object".into())
-                    })?;
+                    .ok_or_else(|| TokenizerError::MissingData("BPE vocab object".into()))?;
 
                 let vocab_size = vocab_obj.len();
                 id_to_token = vec![String::new(); vocab_size];
@@ -1675,33 +1671,51 @@ impl Tokenizer {
         // Detect GPT-2 byte-level BPE
         let uses_byte_level = root
             .get("pre_tokenizer")
-            .and_then(|v| v.get("type").or_else(|| {
-                // Handle Sequence pre-tokenizer containing ByteLevel
-                v.get("pretokenizers").and_then(|arr| {
-                    arr.as_array().and_then(|a| {
-                        a.iter().find_map(|pt| {
-                            pt.get("type").filter(|t| t.as_str() == Some("ByteLevel"))
+            .and_then(|v| {
+                v.get("type").or_else(|| {
+                    // Handle Sequence pre-tokenizer containing ByteLevel
+                    v.get("pretokenizers").and_then(|arr| {
+                        arr.as_array().and_then(|a| {
+                            a.iter().find_map(|pt| {
+                                pt.get("type").filter(|t| t.as_str() == Some("ByteLevel"))
+                            })
                         })
                     })
                 })
-            }))
+            })
             .and_then(|v| v.as_str())
             .is_some_and(|t| t == "ByteLevel");
 
-        let (gpt2_unicode_to_byte, gpt2_byte_to_unicode) = if tokenizer_type == TokenizerType::BPE && uses_byte_level {
-            let (u2b, b2u) = build_gpt2_mappings();
-            (Some(u2b), Some(b2u))
-        } else {
-            (None, None)
-        };
+        let (gpt2_unicode_to_byte, gpt2_byte_to_unicode) =
+            if tokenizer_type == TokenizerType::BPE && uses_byte_level {
+                let (u2b, b2u) = build_gpt2_mappings();
+                (Some(u2b), Some(b2u))
+            } else {
+                (None, None)
+            };
 
         // Parse HF pipeline components
-        let normalizer = root.get("normalizer")
-            .and_then(|v| if v.is_null() { None } else { Self::parse_normalizer(v) });
-        let pre_tokenizer = root.get("pre_tokenizer")
-            .and_then(|v| if v.is_null() { None } else { Self::parse_pre_tokenizer(v) });
-        let post_processor = root.get("post_processor")
-            .and_then(|v| if v.is_null() { None } else { Self::parse_post_processor(v, &token_to_id) });
+        let normalizer = root.get("normalizer").and_then(|v| {
+            if v.is_null() {
+                None
+            } else {
+                Self::parse_normalizer(v)
+            }
+        });
+        let pre_tokenizer = root.get("pre_tokenizer").and_then(|v| {
+            if v.is_null() {
+                None
+            } else {
+                Self::parse_pre_tokenizer(v)
+            }
+        });
+        let post_processor = root.get("post_processor").and_then(|v| {
+            if v.is_null() {
+                None
+            } else {
+                Self::parse_post_processor(v, &token_to_id)
+            }
+        });
 
         let mut control_token_strings: Vec<(String, u32)> = token_types
             .iter()
@@ -1747,8 +1761,14 @@ impl Tokenizer {
             "NFKD" => Some(Normalizer::NFKD),
             "Lowercase" => Some(Normalizer::Lowercase),
             "Strip" => {
-                let left = value.get("strip_left").and_then(|v| v.as_bool()).unwrap_or(true);
-                let right = value.get("strip_right").and_then(|v| v.as_bool()).unwrap_or(true);
+                let left = value
+                    .get("strip_left")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                let right = value
+                    .get("strip_right")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
                 Some(Normalizer::Strip { left, right })
             }
             "Prepend" => {
@@ -1874,11 +1894,11 @@ impl Tokenizer {
                                     token_id,
                                 })
                             } else if item.get("Sequence").is_some() {
-                                let type_id = item
-                                    .get("Sequence")
-                                    .and_then(|s| s.get("id"))
-                                    .and_then(|v| v.as_u64())
-                                    .unwrap_or(0) as u32;
+                                let type_id =
+                                    item.get("Sequence")
+                                        .and_then(|s| s.get("id"))
+                                        .and_then(|v| v.as_u64())
+                                        .unwrap_or(0) as u32;
                                 Some(TemplateElement::Sequence { type_id })
                             } else {
                                 None
@@ -2031,10 +2051,7 @@ mod tests {
 
     #[test]
     fn test_normalizer_sequence() {
-        let norm = Normalizer::Sequence(vec![
-            Normalizer::NFKC,
-            Normalizer::Lowercase,
-        ]);
+        let norm = Normalizer::Sequence(vec![Normalizer::NFKC, Normalizer::Lowercase]);
         assert_eq!(norm.apply("HÉLLO"), "héllo");
     }
 
@@ -2050,16 +2067,23 @@ mod tests {
     #[test]
     fn test_pre_tokenizer_whitespace() {
         let pt = PreTokenizer::Whitespace;
-        assert_eq!(pt.apply("Hello world  test"), vec!["Hello", "world", "test"]);
+        assert_eq!(
+            pt.apply("Hello world  test"),
+            vec!["Hello", "world", "test"]
+        );
     }
 
     #[test]
     fn test_pre_tokenizer_byte_level() {
-        let pt = PreTokenizer::ByteLevel { add_prefix_space: true };
+        let pt = PreTokenizer::ByteLevel {
+            add_prefix_space: true,
+        };
         let result = pt.apply("Hello world");
         assert_eq!(result, vec![" Hello", " world"]);
 
-        let pt_no_space = PreTokenizer::ByteLevel { add_prefix_space: false };
+        let pt_no_space = PreTokenizer::ByteLevel {
+            add_prefix_space: false,
+        };
         let result = pt_no_space.apply("Hello world");
         assert_eq!(result, vec!["Hello", " world"]);
     }
@@ -2073,17 +2097,16 @@ mod tests {
 
     #[test]
     fn test_pre_tokenizer_digits() {
-        let pt = PreTokenizer::Digits { individual_digits: true };
+        let pt = PreTokenizer::Digits {
+            individual_digits: true,
+        };
         let result = pt.apply("abc123def");
         assert_eq!(result, vec!["abc", "1", "2", "3", "def"]);
     }
 
     #[test]
     fn test_pre_tokenizer_sequence() {
-        let pt = PreTokenizer::Sequence(vec![
-            PreTokenizer::Whitespace,
-            PreTokenizer::Punctuation,
-        ]);
+        let pt = PreTokenizer::Sequence(vec![PreTokenizer::Whitespace, PreTokenizer::Punctuation]);
         let result = pt.apply("Hello, world!");
         assert_eq!(result, vec!["Hello", ",", "world", "!"]);
     }
@@ -2318,7 +2341,9 @@ mod tests {
         let result = Tokenizer::parse_pre_tokenizer(&bl);
         assert!(matches!(
             result,
-            Some(PreTokenizer::ByteLevel { add_prefix_space: false })
+            Some(PreTokenizer::ByteLevel {
+                add_prefix_space: false
+            })
         ));
 
         let meta: serde_json::Value = serde_json::from_str(
@@ -2328,7 +2353,10 @@ mod tests {
         let result = Tokenizer::parse_pre_tokenizer(&meta);
         assert!(matches!(
             result,
-            Some(PreTokenizer::Metaspace { add_prefix_space: true, .. })
+            Some(PreTokenizer::Metaspace {
+                add_prefix_space: true,
+                ..
+            })
         ));
 
         let seq: serde_json::Value = serde_json::from_str(

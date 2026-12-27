@@ -6,8 +6,8 @@
 
 use std::ops::Range;
 
-use crate::model::{LlamaModel, Model, ModelLoader, RopeType};
 use crate::model::layers::{Linear, NormLayer, RMSNorm};
+use crate::model::{LlamaModel, Model, ModelLoader, RopeType};
 
 use super::config::ClusterConfig;
 use super::model::DistributedModel;
@@ -74,18 +74,16 @@ impl Coordinator {
                 shard_spec.address
             );
 
-            let endpoint = tonic::transport::Channel::from_shared(format!(
-                "http://{}",
-                shard_spec.address
-            ))
-            .map_err(|e| {
-                DistributedError::Config(format!(
-                    "invalid shard address '{}': {}",
-                    shard_spec.address, e
-                ))
-            })?
-            .connect_timeout(self.config.connect_timeout())
-            .timeout(self.config.request_timeout());
+            let endpoint =
+                tonic::transport::Channel::from_shared(format!("http://{}", shard_spec.address))
+                    .map_err(|e| {
+                        DistributedError::Config(format!(
+                            "invalid shard address '{}': {}",
+                            shard_spec.address, e
+                        ))
+                    })?
+                    .connect_timeout(self.config.connect_timeout())
+                    .timeout(self.config.request_timeout());
 
             let channel = endpoint.connect().await.map_err(|e| {
                 DistributedError::Shard(format!(
@@ -121,10 +119,7 @@ impl Coordinator {
             );
 
             // Configure the shard
-            let use_neox = matches!(
-                model_config.rope_config.rope_type,
-                RopeType::NeoX
-            );
+            let use_neox = matches!(model_config.rope_config.rope_type, RopeType::NeoX);
 
             let max_seq = if self.config.max_seq_len > 0 {
                 self.config.max_seq_len
@@ -291,9 +286,7 @@ impl Coordinator {
         client
             .load_layers(stream)
             .await
-            .map_err(|e| {
-                DistributedError::Shard(format!("failed to stream layers: {}", e))
-            })?;
+            .map_err(|e| DistributedError::Shard(format!("failed to stream layers: {}", e)))?;
 
         tracing::info!("Streamed {} layers to shard", num_layers);
         Ok(())

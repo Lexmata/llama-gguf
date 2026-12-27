@@ -9,9 +9,9 @@ mod writer;
 
 pub use constants::{GGUF_DEFAULT_ALIGNMENT, GGUF_MAGIC, GgmlType, GgufMetadataValueType};
 pub use error::GgufError;
+pub use quantize::{QuantizeOptions, QuantizeStats, quantize_model};
 pub use reader::GgufReader;
 pub use types::{GgufData, GgufHeader, MetadataArray, MetadataValue, TensorInfo};
-pub use quantize::{QuantizeOptions, QuantizeStats, quantize_model};
 pub use writer::{GgufBuilder, GgufWriter, TensorToWrite};
 
 /// High-level GGUF file handle with memory-mapped tensor data

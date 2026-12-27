@@ -3,9 +3,9 @@
 //! and verifies metadata and tensor round-tripping.
 
 use bytemuck;
+use llama_gguf::GgufFile;
 use llama_gguf::gguf::{GgmlType, GgufWriter, TensorToWrite};
 use llama_gguf::gguf::{MetadataArray, MetadataValue};
-use llama_gguf::GgufFile;
 use tempfile::NamedTempFile;
 
 fn create_temp_gguf_path() -> NamedTempFile {
@@ -141,10 +141,7 @@ fn test_embedded_mini_model() {
         writer.add_metadata(
             "tokenizer.ggml.scores",
             MetadataValue::Array(MetadataArray {
-                values: scores
-                    .iter()
-                    .map(|s| MetadataValue::Float32(*s))
-                    .collect(),
+                values: scores.iter().map(|s| MetadataValue::Float32(*s)).collect(),
             }),
         );
 
@@ -239,10 +236,7 @@ fn test_embedded_mini_model() {
     let gguf = GgufFile::open(path).expect("open gguf");
 
     // Verify metadata
-    assert_eq!(
-        gguf.data.get_string("general.architecture"),
-        Some("llama")
-    );
+    assert_eq!(gguf.data.get_string("general.architecture"), Some("llama"));
     assert_eq!(gguf.data.get_u32("llama.embedding_length"), Some(64));
     assert_eq!(gguf.data.get_u32("llama.block_count"), Some(1));
     assert_eq!(gguf.data.get_u32("llama.attention.head_count"), Some(2));
@@ -296,9 +290,6 @@ fn test_embedded_mini_model() {
         let info = gguf.data.get_tensor(name).expect(&format!("tensor {name}"));
         assert_eq!(info.dims, expected_dims, "tensor {name}");
         assert_eq!(info.dtype, GgmlType::F32);
-        assert!(
-            gguf.tensor_data(name).is_some(),
-            "tensor data for {name}"
-        );
+        assert!(gguf.tensor_data(name).is_some(), "tensor data for {name}");
     }
 }

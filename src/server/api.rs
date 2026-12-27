@@ -199,7 +199,10 @@ pub async fn run_server(config: ServerConfig) -> Result<(), Box<dyn std::error::
     eprintln!("│                        llama-gguf Server                           │");
     eprintln!("├────────────────────────────────────────────────────────────────────┤");
     eprintln!("│ Listening on: http://{:<48}│", addr);
-    eprintln!("│ Concurrency:  {} concurrent, {} max queued{:<27}│", max_concurrent, max_queue_depth, "");
+    eprintln!(
+        "│ Concurrency:  {} concurrent, {} max queued{:<27}│",
+        max_concurrent, max_queue_depth, ""
+    );
     eprintln!("├────────────────────────────────────────────────────────────────────┤");
     eprintln!("│ Endpoints:                                                         │");
     eprintln!("│   POST /v1/chat/completions  - Chat completions (OpenAI API)       │");
@@ -263,19 +266,11 @@ pub(crate) fn select_model_and_backend(
     #[cfg(feature = "cuda")]
     {
         if cudarc::driver::CudaDevice::new(0).is_ok() {
-            match crate::backend::cuda::gpu_only::GpuOnlyInference::from_model(
-                model,
-                max_seq_len,
-            ) {
+            match crate::backend::cuda::gpu_only::GpuOnlyInference::from_model(model, max_seq_len) {
                 Ok(gpu) => {
-                    eprintln!(
-                        "Using full GPU inference (attention + DeltaNet + MoE all on CUDA)"
-                    );
-                    let wrapper = crate::backend::GpuModelWrapper::new(
-                        gpu,
-                        config.clone(),
-                        architecture,
-                    );
+                    eprintln!("Using full GPU inference (attention + DeltaNet + MoE all on CUDA)");
+                    let wrapper =
+                        crate::backend::GpuModelWrapper::new(gpu, config.clone(), architecture);
                     return (
                         Arc::new(wrapper),
                         Arc::new(crate::backend::cpu::CpuBackend::new()),
@@ -301,11 +296,8 @@ pub(crate) fn select_model_and_backend(
             ) {
                 Ok(gpu) => {
                     eprintln!("Using full GPU inference on Vulkan");
-                    let wrapper = crate::backend::GpuModelWrapper::new(
-                        gpu,
-                        config.clone(),
-                        architecture,
-                    );
+                    let wrapper =
+                        crate::backend::GpuModelWrapper::new(gpu, config.clone(), architecture);
                     return (
                         Arc::new(wrapper),
                         Arc::new(crate::backend::cpu::CpuBackend::new()),
@@ -323,17 +315,12 @@ pub(crate) fn select_model_and_backend(
     #[cfg(all(feature = "metal", target_os = "macos"))]
     {
         if crate::backend::metal::MetalBackend::new().is_ok() {
-            match crate::backend::metal::gpu_only::MetalGpuInference::from_model(
-                model,
-                max_seq_len,
-            ) {
+            match crate::backend::metal::gpu_only::MetalGpuInference::from_model(model, max_seq_len)
+            {
                 Ok(gpu) => {
                     eprintln!("Using full GPU inference on Metal");
-                    let wrapper = crate::backend::GpuModelWrapper::new(
-                        gpu,
-                        config.clone(),
-                        architecture,
-                    );
+                    let wrapper =
+                        crate::backend::GpuModelWrapper::new(gpu, config.clone(), architecture);
                     return (
                         Arc::new(wrapper),
                         Arc::new(crate::backend::cpu::CpuBackend::new()),
@@ -351,17 +338,11 @@ pub(crate) fn select_model_and_backend(
     #[cfg(all(feature = "dx12", target_os = "windows"))]
     {
         if crate::backend::dx12::Dx12Backend::new().is_ok() {
-            match crate::backend::dx12::gpu_only::Dx12GpuInference::from_model(
-                model,
-                max_seq_len,
-            ) {
+            match crate::backend::dx12::gpu_only::Dx12GpuInference::from_model(model, max_seq_len) {
                 Ok(gpu) => {
                     eprintln!("Using full GPU inference on DX12");
-                    let wrapper = crate::backend::GpuModelWrapper::new(
-                        gpu,
-                        config.clone(),
-                        architecture,
-                    );
+                    let wrapper =
+                        crate::backend::GpuModelWrapper::new(gpu, config.clone(), architecture);
                     return (
                         Arc::new(wrapper),
                         Arc::new(crate::backend::cpu::CpuBackend::new()),
@@ -383,7 +364,9 @@ pub(crate) fn select_model_and_backend(
         all(feature = "dx12", target_os = "windows")
     )))]
     {
-        eprintln!("LLAMA_GPU=1 but no GPU backend compiled. Build with --features cuda/vulkan/metal/dx12");
+        eprintln!(
+            "LLAMA_GPU=1 but no GPU backend compiled. Build with --features cuda/vulkan/metal/dx12"
+        );
     }
 
     eprintln!("Falling back to CPU");

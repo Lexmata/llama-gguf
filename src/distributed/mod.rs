@@ -40,15 +40,22 @@ pub mod proto {
     tonic::include_proto!("distributed");
 }
 
-pub use auto_shard::{ShardCapabilities, ModelMemoryEstimate, auto_shard, probe_all_shards, compute_vram_assignments, estimate_model_memory};
+pub use auto_shard::{
+    ModelMemoryEstimate, ShardCapabilities, auto_shard, compute_vram_assignments,
+    estimate_model_memory, probe_all_shards,
+};
 pub use config::{ClusterConfig, ShardSpec};
 pub use coordinator::Coordinator;
-pub use fault::{FaultConfig, HealthMonitor, RecoveryManager, ShardStatus, ShardHealthState, ClusterHealth};
-pub use load_balancer::{LoadBalancer, LoadBalanceConfig, ShardMetrics, RebalanceDecision};
+pub use fault::{
+    ClusterHealth, FaultConfig, HealthMonitor, RecoveryManager, ShardHealthState, ShardStatus,
+};
+pub use load_balancer::{LoadBalanceConfig, LoadBalancer, RebalanceDecision, ShardMetrics};
 pub use model::DistributedModel;
 pub use pipeline::PipelineExecutor;
 pub use shard::ShardServer;
-pub use tensor_parallel_distributed::{ParallelismMode, TPGroup, TPGroupMember, DistributedTP, compute_tp_groups};
+pub use tensor_parallel_distributed::{
+    DistributedTP, ParallelismMode, TPGroup, TPGroupMember, compute_tp_groups,
+};
 
 /// Errors that can occur during distributed inference.
 #[derive(thiserror::Error, Debug)]
@@ -89,7 +96,9 @@ pub enum DistributedError {
     #[error("shard {name} failed health check: {reason}")]
     HealthCheckFailed { name: String, reason: String },
 
-    #[error("layer assignment mismatch: model has {model_layers} layers but shards cover {assigned_layers}")]
+    #[error(
+        "layer assignment mismatch: model has {model_layers} layers but shards cover {assigned_layers}"
+    )]
     LayerMismatch {
         model_layers: usize,
         assigned_layers: usize,

@@ -158,7 +158,9 @@ impl PagedKVPool {
 
     /// Offset for a single (block_id, offset, head) position.
     fn block_offset(&self, block_id: BlockId, offset: usize, head: usize) -> usize {
-        block_id * self.block_stride() + head * (self.block_size * self.head_dim) + offset * self.head_dim
+        block_id * self.block_stride()
+            + head * (self.block_size * self.head_dim)
+            + offset * self.head_dim
     }
 
     /// Create a new paged KV pool.
@@ -172,12 +174,8 @@ impl PagedKVPool {
         let block_stride = num_kv_heads * block_size * head_dim;
         let layer_size = num_blocks * block_stride;
 
-        let k_pool: Vec<Vec<f32>> = (0..num_layers)
-            .map(|_| vec![0.0; layer_size])
-            .collect();
-        let v_pool: Vec<Vec<f32>> = (0..num_layers)
-            .map(|_| vec![0.0; layer_size])
-            .collect();
+        let k_pool: Vec<Vec<f32>> = (0..num_layers).map(|_| vec![0.0; layer_size]).collect();
+        let v_pool: Vec<Vec<f32>> = (0..num_layers).map(|_| vec![0.0; layer_size]).collect();
 
         Self {
             k_pool,
@@ -232,17 +230,8 @@ impl PagedKVPool {
     }
 
     /// Read K for one position. Returns slice of length head_dim.
-    pub fn read_k(
-        &self,
-        layer: usize,
-        block_id: BlockId,
-        offset: usize,
-        head: usize,
-    ) -> &[f32] {
-        if layer >= self.num_layers
-            || head >= self.num_kv_heads
-            || offset >= self.block_size
-        {
+    pub fn read_k(&self, layer: usize, block_id: BlockId, offset: usize, head: usize) -> &[f32] {
+        if layer >= self.num_layers || head >= self.num_kv_heads || offset >= self.block_size {
             return &[];
         }
         let base = self.block_offset(block_id, offset, head);
@@ -250,17 +239,8 @@ impl PagedKVPool {
     }
 
     /// Read V for one position. Returns slice of length head_dim.
-    pub fn read_v(
-        &self,
-        layer: usize,
-        block_id: BlockId,
-        offset: usize,
-        head: usize,
-    ) -> &[f32] {
-        if layer >= self.num_layers
-            || head >= self.num_kv_heads
-            || offset >= self.block_size
-        {
+    pub fn read_v(&self, layer: usize, block_id: BlockId, offset: usize, head: usize) -> &[f32] {
+        if layer >= self.num_layers || head >= self.num_kv_heads || offset >= self.block_size {
             return &[];
         }
         let base = self.block_offset(block_id, offset, head);
@@ -344,9 +324,7 @@ impl PagedSequence {
 
         // Allocate new block if needed
         while logical_block_idx >= self.block_table.num_blocks() {
-            let blocks = pool
-                .allocate_blocks(1)
-                .ok_or("No free blocks in pool")?;
+            let blocks = pool.allocate_blocks(1).ok_or("No free blocks in pool")?;
             let block_id = blocks[0];
             self.block_table.append_block(block_id);
         }
@@ -397,7 +375,6 @@ impl PagedSequence {
 
         (k_buf, v_buf)
     }
-
 }
 
 impl BlockTable {

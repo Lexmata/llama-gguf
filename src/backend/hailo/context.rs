@@ -1,12 +1,15 @@
 use crate::backend::{BackendError, BackendResult};
 use hailort_sys::constants::HAILO_MAX_NETWORK_GROUPS;
-use hailort_sys::enums::{HAILO_D2H_STREAM, HAILO_FORMAT_ORDER_AUTO, HAILO_FORMAT_TYPE_AUTO, HAILO_H2D_STREAM};
+use hailort_sys::enums::{
+    HAILO_D2H_STREAM, HAILO_FORMAT_ORDER_AUTO, HAILO_FORMAT_TYPE_AUTO, HAILO_H2D_STREAM,
+};
 use hailort_sys::ffi::{
-    hailo_activate_network_group, hailo_configure_vdevice, hailo_create_hef_file, hailo_create_input_vstreams,
-    hailo_create_output_vstreams, hailo_create_vdevice, hailo_deactivate_network_group, hailo_get_default_vstream_params,
-    hailo_get_library_version, hailo_get_status_message, hailo_hef_get_network_group_infos,
-    hailo_hef_get_vstream_infos, hailo_init_configure_params_by_vdevice, hailo_init_vdevice_params,
-    hailo_input_vstream_write, hailo_output_vstream_read, hailo_release_hef, hailo_release_input_vstream,
+    hailo_activate_network_group, hailo_configure_vdevice, hailo_create_hef_file,
+    hailo_create_input_vstreams, hailo_create_output_vstreams, hailo_create_vdevice,
+    hailo_deactivate_network_group, hailo_get_default_vstream_params, hailo_get_library_version,
+    hailo_get_status_message, hailo_hef_get_network_group_infos, hailo_hef_get_vstream_infos,
+    hailo_init_configure_params_by_vdevice, hailo_init_vdevice_params, hailo_input_vstream_write,
+    hailo_output_vstream_read, hailo_release_hef, hailo_release_input_vstream,
     hailo_release_network_group, hailo_release_vdevice, hailo_scan_devices,
 };
 use hailort_sys::handles::{
@@ -15,9 +18,10 @@ use hailort_sys::handles::{
 };
 use hailort_sys::status::HAILO_SUCCESS;
 use hailort_sys::types::{
-    hailo_activate_network_group_params_t, hailo_configure_params_t, hailo_input_vstream_params_by_name_t,
-    hailo_network_group_info_t, hailo_output_vstream_params_by_name_t, hailo_vdevice_params_t,
-    hailo_version_t, hailo_vstream_info_t,
+    hailo_activate_network_group_params_t, hailo_configure_params_t,
+    hailo_input_vstream_params_by_name_t, hailo_network_group_info_t,
+    hailo_output_vstream_params_by_name_t, hailo_vdevice_params_t, hailo_version_t,
+    hailo_vstream_info_t,
 };
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
@@ -36,7 +40,10 @@ pub fn check_status(status: hailort_sys::status::hailo_status, context: &str) ->
             CStr::from_ptr(ptr).to_string_lossy().into_owned()
         }
     };
-    Err(BackendError::OperationFailed(format!("{}: {}", context, msg)))
+    Err(BackendError::OperationFailed(format!(
+        "{}: {}",
+        context, msg
+    )))
 }
 
 pub fn check_device_available() -> BackendResult<()> {
@@ -82,22 +89,20 @@ impl HefHandle {
     }
 
     pub fn write_input_idx(&self, idx: usize, data: &[u8]) -> BackendResult<()> {
-        let vstream = self
-            .input_vstreams
-            .get(idx)
-            .copied()
-            .ok_or_else(|| BackendError::InvalidArgument(format!("Invalid input vstream index {}", idx)))?;
-        let status = unsafe { hailo_input_vstream_write(vstream, data.as_ptr() as *const _, data.len()) };
+        let vstream = self.input_vstreams.get(idx).copied().ok_or_else(|| {
+            BackendError::InvalidArgument(format!("Invalid input vstream index {}", idx))
+        })?;
+        let status =
+            unsafe { hailo_input_vstream_write(vstream, data.as_ptr() as *const _, data.len()) };
         check_status(status, "hailo_input_vstream_write")
     }
 
     pub fn read_output_idx(&self, idx: usize, buf: &mut [u8]) -> BackendResult<()> {
-        let vstream = self
-            .output_vstreams
-            .get(idx)
-            .copied()
-            .ok_or_else(|| BackendError::InvalidArgument(format!("Invalid output vstream index {}", idx)))?;
-        let status = unsafe { hailo_output_vstream_read(vstream, buf.as_mut_ptr() as *mut _, buf.len()) };
+        let vstream = self.output_vstreams.get(idx).copied().ok_or_else(|| {
+            BackendError::InvalidArgument(format!("Invalid output vstream index {}", idx))
+        })?;
+        let status =
+            unsafe { hailo_output_vstream_read(vstream, buf.as_mut_ptr() as *mut _, buf.len()) };
         check_status(status, "hailo_output_vstream_read")
     }
 }
@@ -186,19 +191,15 @@ impl HailoContext {
         }
 
         let mut vdevice: hailo_vdevice = std::ptr::null_mut();
-        let status = unsafe {
-            hailo_create_vdevice(&mut vdevice_params as *mut _, &mut vdevice as *mut _)
-        };
+        let status =
+            unsafe { hailo_create_vdevice(&mut vdevice_params as *mut _, &mut vdevice as *mut _) };
         check_status(status, "hailo_create_vdevice")?;
 
         let mut version: hailo_version_t = unsafe { std::mem::zeroed() };
         let status = unsafe { hailo_get_library_version(&mut version as *mut _) };
         check_status(status, "hailo_get_library_version")?;
 
-        let library_version = format!(
-            "{}.{}.{}",
-            version.major, version.minor, version.revision
-        );
+        let library_version = format!("{}.{}.{}", version.major, version.minor, version.revision);
 
         let mut count: usize = 0;
         let status = unsafe {
@@ -262,12 +263,15 @@ impl HailoContext {
 
         let mut configure_params: hailo_configure_params_t = unsafe { std::mem::zeroed() };
         let status = unsafe {
-            hailo_init_configure_params_by_vdevice(self.vdevice, hef, &mut configure_params as *mut _)
+            hailo_init_configure_params_by_vdevice(
+                self.vdevice,
+                hef,
+                &mut configure_params as *mut _,
+            )
         };
         check_status(status, "hailo_init_configure_params_by_vdevice")?;
 
-        let mut network_groups: [hailo_configured_network_group; 1] =
-            [std::ptr::null_mut(); 1];
+        let mut network_groups: [hailo_configured_network_group; 1] = [std::ptr::null_mut(); 1];
         let mut ng_out_count: usize = HAILO_MAX_NETWORK_GROUPS;
         let status = unsafe {
             hailo_configure_vdevice(
@@ -288,7 +292,8 @@ impl HailoContext {
             ));
         }
 
-        let mut activate_params: hailo_activate_network_group_params_t = unsafe { std::mem::zeroed() };
+        let mut activate_params: hailo_activate_network_group_params_t =
+            unsafe { std::mem::zeroed() };
         let mut activated: hailo_activated_network_group = std::ptr::null_mut();
         let status = unsafe {
             hailo_activate_network_group(
@@ -354,7 +359,8 @@ impl HailoContext {
             Vec::with_capacity(input_indices.len());
         for &idx in &input_indices {
             let info = &all_infos[idx];
-            let mut params: hailort_sys::types::hailo_vstream_params_t = unsafe { std::mem::zeroed() };
+            let mut params: hailort_sys::types::hailo_vstream_params_t =
+                unsafe { std::mem::zeroed() };
             let status = unsafe {
                 hailo_get_default_vstream_params(
                     info as *const _,
@@ -377,7 +383,8 @@ impl HailoContext {
             Vec::with_capacity(output_indices.len());
         for &idx in &output_indices {
             let info = &all_infos[idx];
-            let mut params: hailort_sys::types::hailo_vstream_params_t = unsafe { std::mem::zeroed() };
+            let mut params: hailort_sys::types::hailo_vstream_params_t =
+                unsafe { std::mem::zeroed() };
             let status = unsafe {
                 hailo_get_default_vstream_params(
                     info as *const _,

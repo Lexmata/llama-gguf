@@ -317,12 +317,7 @@ pub fn matvec(ctx: &Dx12Context, a: &Tensor, b: &Tensor, out: &mut Tensor) -> Ba
 }
 
 /// Quantized vector-matrix multiply (2-pass GPU: dequant + vec_mat)
-pub fn vec_mat_q(
-    ctx: &Dx12Context,
-    a: &Tensor,
-    b: &Tensor,
-    out: &mut Tensor,
-) -> BackendResult<()> {
+pub fn vec_mat_q(ctx: &Dx12Context, a: &Tensor, b: &Tensor, out: &mut Tensor) -> BackendResult<()> {
     use crate::tensor::DType;
 
     if b.dtype() == DType::F32 {
@@ -361,7 +356,12 @@ pub fn vec_mat_q(
 
     let constants2 = [k_dim as u32, n_dim as u32];
     let wg2 = Dx12Context::workgroup_count_1d(n_dim, 256);
-    ctx.dispatch("vec_mat", &[&a_buf, &dequant_buf, &out_buf], &constants2, wg2)?;
+    ctx.dispatch(
+        "vec_mat",
+        &[&a_buf, &dequant_buf, &out_buf],
+        &constants2,
+        wg2,
+    )?;
 
     let result = ctx.read_buffer(&out_buf)?;
     out_data.copy_from_slice(&result);
@@ -370,12 +370,7 @@ pub fn vec_mat_q(
 }
 
 /// Quantized matrix-vector multiply (2-pass GPU: dequant + matvec)
-pub fn matvec_q(
-    ctx: &Dx12Context,
-    a: &Tensor,
-    b: &Tensor,
-    out: &mut Tensor,
-) -> BackendResult<()> {
+pub fn matvec_q(ctx: &Dx12Context, a: &Tensor, b: &Tensor, out: &mut Tensor) -> BackendResult<()> {
     use crate::tensor::DType;
 
     if a.dtype() == DType::F32 {
@@ -414,7 +409,12 @@ pub fn matvec_q(
 
     let constants2 = [m_dim as u32, n_dim as u32];
     let wg2 = Dx12Context::workgroup_count_1d(m_dim, 256);
-    ctx.dispatch("matvec", &[&dequant_buf, &b_buf, &out_buf], &constants2, wg2)?;
+    ctx.dispatch(
+        "matvec",
+        &[&dequant_buf, &b_buf, &out_buf],
+        &constants2,
+        wg2,
+    )?;
 
     let result = ctx.read_buffer(&out_buf)?;
     out_data.copy_from_slice(&result);

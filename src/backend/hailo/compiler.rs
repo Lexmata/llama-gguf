@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::backend::{Backend, BackendError, BackendResult};
-use crate::model::layers::{AttentionLayer, FfnLayer, TransformerLayer};
 use crate::model::ModelConfig;
+use crate::model::layers::{AttentionLayer, FfnLayer, TransformerLayer};
 use crate::tensor::{DType, Tensor};
 
 use super::config::{HailoConfig, HefManifest};
@@ -48,15 +48,13 @@ pub fn write_manifest(config: &HailoConfig, model_config: &ModelConfig) -> Backe
             .to_string(),
     };
     let manifest_path = config.cache_dir.join("manifest.json");
-    fs::create_dir_all(&config.cache_dir).map_err(|e| {
-        BackendError::OperationFailed(format!("Failed to create cache dir: {}", e))
-    })?;
+    fs::create_dir_all(&config.cache_dir)
+        .map_err(|e| BackendError::OperationFailed(format!("Failed to create cache dir: {}", e)))?;
     let json = serde_json::to_string_pretty(&manifest).map_err(|e| {
         BackendError::OperationFailed(format!("Failed to serialize manifest: {}", e))
     })?;
-    fs::write(&manifest_path, json).map_err(|e| {
-        BackendError::OperationFailed(format!("Failed to write manifest: {}", e))
-    })?;
+    fs::write(&manifest_path, json)
+        .map_err(|e| BackendError::OperationFailed(format!("Failed to write manifest: {}", e)))?;
     Ok(())
 }
 
@@ -96,9 +94,19 @@ fn write_npy_f32(path: &Path, data: &[f32], shape: &[usize]) -> BackendResult<()
     let shape_str = if shape.len() == 1 {
         format!("({},)", shape[0])
     } else {
-        format!("({})", shape.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(","))
+        format!(
+            "({})",
+            shape
+                .iter()
+                .map(|s| s.to_string())
+                .collect::<Vec<_>>()
+                .join(",")
+        )
     };
-    let header = format!("{{'descr':'<f4','fortran_order':False,'shape':{},}}\n", shape_str);
+    let header = format!(
+        "{{'descr':'<f4','fortran_order':False,'shape':{},}}\n",
+        shape_str
+    );
     let header_len = header.len();
     let padded_len: usize = 54;
     let padding = padded_len.saturating_sub(header_len);
@@ -135,7 +143,7 @@ pub fn export_attn_onnx(
         _ => {
             return Err(BackendError::Unsupported(
                 "Hailo compiler requires FullAttention layers".into(),
-            ))
+            ));
         }
     };
 
@@ -158,10 +166,26 @@ pub fn export_attn_onnx(
     let wv = tensor_to_f32(&attn.wv.weight, &cpu)?;
 
     let prefix = output_dir.join(format!("layer_{:02}_attn", layer_idx));
-    write_npy_f32(&(prefix.with_extension("norm.npy")), &norm_weight, &[hidden_size])?;
-    write_npy_f32(&(prefix.with_extension("wq.npy")), &wq, &[hidden_size, q_size])?;
-    write_npy_f32(&(prefix.with_extension("wk.npy")), &wk, &[hidden_size, k_size])?;
-    write_npy_f32(&(prefix.with_extension("wv.npy")), &wv, &[hidden_size, v_size])?;
+    write_npy_f32(
+        &(prefix.with_extension("norm.npy")),
+        &norm_weight,
+        &[hidden_size],
+    )?;
+    write_npy_f32(
+        &(prefix.with_extension("wq.npy")),
+        &wq,
+        &[hidden_size, q_size],
+    )?;
+    write_npy_f32(
+        &(prefix.with_extension("wk.npy")),
+        &wk,
+        &[hidden_size, k_size],
+    )?;
+    write_npy_f32(
+        &(prefix.with_extension("wv.npy")),
+        &wv,
+        &[hidden_size, v_size],
+    )?;
 
     let onnx_path = prefix.with_extension("onnx");
     let script = format!(
@@ -246,8 +270,7 @@ onnx.save(model, "{}")
 
     if !status.success() {
         return Err(BackendError::OperationFailed(
-            "ONNX export script failed. Ensure Python 3 with onnx and numpy is installed."
-                .into(),
+            "ONNX export script failed. Ensure Python 3 with onnx and numpy is installed.".into(),
         ));
     }
 
@@ -285,21 +308,41 @@ pub fn export_ffn_onnx(
         _ => {
             return Err(BackendError::Unsupported(
                 "Hailo compiler requires Dense or NoGate FFN layers".into(),
-            ))
+            ));
         }
     };
 
     let norm_weight = tensor_to_f32(layer.ffn_norm.weight(), &cpu)?;
     let prefix = output_dir.join(format!("layer_{:02}_ffn", layer_idx));
-    write_npy_f32(&(prefix.with_extension("norm.npy")), &norm_weight, &[hidden_size])?;
-    write_npy_f32(&(prefix.with_extension("down.npy")), &down_weight, &[intermediate_size, hidden_size])?;
+    write_npy_f32(
+        &(prefix.with_extension("norm.npy")),
+        &norm_weight,
+        &[hidden_size],
+    )?;
+    write_npy_f32(
+        &(prefix.with_extension("down.npy")),
+        &down_weight,
+        &[intermediate_size, hidden_size],
+    )?;
 
     let has_gate = !gate_weight.is_empty();
     if has_gate {
-        write_npy_f32(&(prefix.with_extension("gate.npy")), &gate_weight, &[hidden_size, intermediate_size])?;
-        write_npy_f32(&(prefix.with_extension("up.npy")), &up_weight, &[hidden_size, intermediate_size])?;
+        write_npy_f32(
+            &(prefix.with_extension("gate.npy")),
+            &gate_weight,
+            &[hidden_size, intermediate_size],
+        )?;
+        write_npy_f32(
+            &(prefix.with_extension("up.npy")),
+            &up_weight,
+            &[hidden_size, intermediate_size],
+        )?;
     } else {
-        write_npy_f32(&(prefix.with_extension("up.npy")), &up_weight, &[hidden_size, intermediate_size])?;
+        write_npy_f32(
+            &(prefix.with_extension("up.npy")),
+            &up_weight,
+            &[hidden_size, intermediate_size],
+        )?;
     }
 
     let onnx_path = prefix.with_extension("onnx");
@@ -452,10 +495,7 @@ pub fn compile_hef(
         .as_ref()
         .map(|p| p.as_os_str())
         .unwrap_or(std::ffi::OsStr::new("python3"));
-    let arch = config
-        .target_arch
-        .as_deref()
-        .unwrap_or("hailo8l");
+    let arch = config.target_arch.as_deref().unwrap_or("hailo8l");
 
     let script = format!(
         r#"

@@ -8,16 +8,16 @@ use std::sync::Arc;
 
 use tokio::sync::Mutex;
 
-use crate::backend::{BackendError, BackendResult};
 use crate::backend::tensor_parallel::TensorParallel;
+use crate::backend::{BackendError, BackendResult};
 use crate::tensor::Tensor;
 
+use super::DistributedError;
+use super::DistributedResult;
 use super::config::ShardSpec;
 use super::proto::shard_service_client::ShardServiceClient;
 use super::proto::{AllReduceOp, AllReduceRequest};
 use super::tensor_transfer::{tensor_from_proto, tensor_to_proto};
-use super::DistributedError;
-use super::DistributedResult;
 
 /// Parallelism mode for the distributed cluster
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -100,22 +100,23 @@ impl DistributedTP {
 
     /// Connect to rank 0 (reducer). All ranks must connect before all-reduce.
     pub async fn connect(&self, timeout: std::time::Duration) -> DistributedResult<()> {
-        let rank0_member = self.group.members.iter().find(|m| m.rank == 0).ok_or_else(|| {
-            DistributedError::Config("TP group has no rank 0".into())
-        })?;
+        let rank0_member = self
+            .group
+            .members
+            .iter()
+            .find(|m| m.rank == 0)
+            .ok_or_else(|| DistributedError::Config("TP group has no rank 0".into()))?;
 
-        let endpoint = tonic::transport::Channel::from_shared(format!(
-            "http://{}",
-            rank0_member.address
-        ))
-        .map_err(|e| {
-            DistributedError::Config(format!(
-                "invalid address '{}': {}",
-                rank0_member.address, e
-            ))
-        })?
-        .connect_timeout(timeout)
-        .timeout(timeout);
+        let endpoint =
+            tonic::transport::Channel::from_shared(format!("http://{}", rank0_member.address))
+                .map_err(|e| {
+                    DistributedError::Config(format!(
+                        "invalid address '{}': {}",
+                        rank0_member.address, e
+                    ))
+                })?
+                .connect_timeout(timeout)
+                .timeout(timeout);
 
         let channel = endpoint.connect().await.map_err(|e| {
             DistributedError::Shard(format!(
@@ -143,9 +144,7 @@ impl DistributedTP {
 
         let guard = self.rank0_client.lock().await;
         let client = guard.as_ref().ok_or_else(|| {
-            BackendError::OperationFailed(
-                "not connected: call connect() before all-reduce".into(),
-            )
+            BackendError::OperationFailed("not connected: call connect() before all-reduce".into())
         })?;
 
         let tensor_proto = tensor_to_proto(tensor);
@@ -175,12 +174,11 @@ impl DistributedTP {
             BackendError::OperationFailed("all-reduce response missing tensor".into())
         })?;
 
-        let reduced = tensor_from_proto(&reduced_proto)
-            .map_err(|e| to_backend_error(e))?;
+        let reduced = tensor_from_proto(&reduced_proto).map_err(|e| to_backend_error(e))?;
 
-        let out_data = tensor.data_mut().ok_or_else(|| {
-            BackendError::InvalidArgument("tensor must be mutable".into())
-        })?;
+        let out_data = tensor
+            .data_mut()
+            .ok_or_else(|| BackendError::InvalidArgument("tensor must be mutable".into()))?;
         out_data.copy_from_slice(reduced.data());
 
         Ok(())
@@ -197,9 +195,7 @@ impl TensorParallel for DistributedTP {
     }
 
     fn all_reduce_sum(&self, tensor: &mut Tensor) -> BackendResult<()> {
-        tokio::task::block_in_place(|| {
-            self.runtime.block_on(self.all_reduce_sum_async(tensor))
-        })
+        tokio::task::block_in_place(|| self.runtime.block_on(self.all_reduce_sum_async(tensor)))
     }
 
     fn all_gather(&self, local: &Tensor, output: &mut Tensor) -> BackendResult<()> {
@@ -207,9 +203,9 @@ impl TensorParallel for DistributedTP {
             self.runtime.block_on(async {
                 if self.world_size == 1 {
                     let local_data = local.data();
-                    let out_data = output
-                        .data_mut()
-                        .ok_or_else(|| BackendError::InvalidArgument("output must be mutable".into()))?;
+                    let out_data = output.data_mut().ok_or_else(|| {
+                        BackendError::InvalidArgument("output must be mutable".into())
+                    })?;
                     let copy_len = local_data.len().min(out_data.len());
                     out_data[..copy_len].copy_from_slice(&local_data[..copy_len]);
                     return Ok(());
@@ -228,9 +224,9 @@ impl TensorParallel for DistributedTP {
             self.runtime.block_on(async {
                 if self.world_size == 1 {
                     let input_data = input.data();
-                    let out_data = output
-                        .data_mut()
-                        .ok_or_else(|| BackendError::InvalidArgument("output must be mutable".into()))?;
+                    let out_data = output.data_mut().ok_or_else(|| {
+                        BackendError::InvalidArgument("output must be mutable".into())
+                    })?;
                     let copy_len = input_data.len().min(out_data.len());
                     out_data[..copy_len].copy_from_slice(&input_data[..copy_len]);
                     return Ok(());
@@ -419,8 +415,8 @@ mod tests {
                 layer_end: None,
             },
         ];
-        let groups = compute_tp_groups(&shards, ParallelismMode::Hybrid { tp_group_size: 2 })
-            .unwrap();
+        let groups =
+            compute_tp_groups(&shards, ParallelismMode::Hybrid { tp_group_size: 2 }).unwrap();
         assert_eq!(groups.len(), 2);
         assert_eq!(groups[0].world_size, 2);
         assert_eq!(groups[1].world_size, 2);

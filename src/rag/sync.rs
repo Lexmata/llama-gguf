@@ -5,8 +5,8 @@
 
 #![cfg(any(feature = "rag", feature = "rag-sqlite"))]
 
-use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -48,14 +48,22 @@ pub struct SyncResult {
 /// Change detected in a source
 #[derive(Debug, Clone)]
 pub enum SourceChange {
-    New { uri: String, content: String },
+    New {
+        uri: String,
+        content: String,
+    },
     Modified {
         uri: String,
         content: String,
         old_chunk_ids: Vec<i64>,
     },
-    Deleted { uri: String, old_chunk_ids: Vec<i64> },
-    Unchanged { uri: String },
+    Deleted {
+        uri: String,
+        old_chunk_ids: Vec<i64>,
+    },
+    Unchanged {
+        uri: String,
+    },
 }
 
 impl DocumentTracker {
@@ -81,8 +89,9 @@ impl DocumentTracker {
         };
         let content = std::fs::read_to_string(path)
             .map_err(|e| RagError::ConfigError(format!("Failed to read tracker state: {}", e)))?;
-        let loaded: DocumentTracker = serde_json::from_str(&content)
-            .map_err(|e| RagError::SerializationError(format!("Failed to parse tracker state: {}", e)))?;
+        let loaded: DocumentTracker = serde_json::from_str(&content).map_err(|e| {
+            RagError::SerializationError(format!("Failed to parse tracker state: {}", e))
+        })?;
         self.entries = loaded.entries;
         Ok(())
     }
@@ -93,8 +102,9 @@ impl DocumentTracker {
             Some(p) => p,
             None => return Ok(()),
         };
-        let content = serde_json::to_string_pretty(self)
-            .map_err(|e| RagError::SerializationError(format!("Failed to serialize tracker state: {}", e)))?;
+        let content = serde_json::to_string_pretty(self).map_err(|e| {
+            RagError::SerializationError(format!("Failed to serialize tracker state: {}", e))
+        })?;
         std::fs::write(path, content)
             .map_err(|e| RagError::ConfigError(format!("Failed to write tracker state: {}", e)))?;
         Ok(())
@@ -225,7 +235,12 @@ impl Default for DocumentTracker {
 fn collect_files(dir: &Path, pattern: Option<&str>, recursive: bool) -> Vec<PathBuf> {
     let mut files = Vec::new();
 
-    fn visit_dir(dir: &Path, files: &mut Vec<PathBuf>, pattern: Option<&str>, recursive: bool) -> std::io::Result<()> {
+    fn visit_dir(
+        dir: &Path,
+        files: &mut Vec<PathBuf>,
+        pattern: Option<&str>,
+        recursive: bool,
+    ) -> std::io::Result<()> {
         for entry in std::fs::read_dir(dir)? {
             let entry = entry?;
             let path = entry.path();
@@ -234,7 +249,9 @@ fn collect_files(dir: &Path, pattern: Option<&str>, recursive: bool) -> Vec<Path
             } else if path.is_file() {
                 let path_str = path.to_string_lossy();
                 let matches = match pattern {
-                    Some(p) => glob::Pattern::new(p).map(|pat| pat.matches(&path_str)).unwrap_or(false),
+                    Some(p) => glob::Pattern::new(p)
+                        .map(|pat| pat.matches(&path_str))
+                        .unwrap_or(false),
                     None => true,
                 };
                 if matches {
@@ -289,7 +306,10 @@ mod tests {
         assert_eq!(doc.content_hash, "abc123");
         assert_eq!(doc.chunk_ids, vec![1, 2, 3]);
 
-        assert_eq!(tracker.chunk_ids("file:///a.txt"), Some([1i64, 2, 3].as_slice()));
+        assert_eq!(
+            tracker.chunk_ids("file:///a.txt"),
+            Some([1i64, 2, 3].as_slice())
+        );
 
         tracker.record_deleted("file:///a.txt");
         assert!(tracker.is_empty());
@@ -311,22 +331,45 @@ mod tests {
         let changes = tracker.detect_changes(dir, None, false);
 
         // Both should be New
-        let new_count = changes.iter().filter(|c| matches!(c, SourceChange::New { .. })).count();
+        let new_count = changes
+            .iter()
+            .filter(|c| matches!(c, SourceChange::New { .. }))
+            .count();
         assert_eq!(new_count, 2, "expected 2 new files, got {:?}", changes);
 
         // Record both files as indexed
-        tracker.record_indexed(&f1.to_string_lossy(), &DocumentTracker::content_hash("content a"), vec![1]);
-        tracker.record_indexed(&f2.to_string_lossy(), &DocumentTracker::content_hash("content b"), vec![2]);
+        tracker.record_indexed(
+            &f1.to_string_lossy(),
+            &DocumentTracker::content_hash("content a"),
+            vec![1],
+        );
+        tracker.record_indexed(
+            &f2.to_string_lossy(),
+            &DocumentTracker::content_hash("content b"),
+            vec![2],
+        );
 
         // Modify a.txt
         std::fs::write(&f1, "content a modified").unwrap();
 
         let changes2 = tracker.detect_changes(dir, None, false);
-        let modified = changes2.iter().find(|c| matches!(c, SourceChange::Modified { .. }));
-        assert!(modified.is_some(), "expected modified file, got {:?}", changes2);
+        let modified = changes2
+            .iter()
+            .find(|c| matches!(c, SourceChange::Modified { .. }));
+        assert!(
+            modified.is_some(),
+            "expected modified file, got {:?}",
+            changes2
+        );
 
-        let unchanged = changes2.iter().find(|c| matches!(c, SourceChange::Unchanged { .. }));
-        assert!(unchanged.is_some(), "expected unchanged file (b.txt), got {:?}", changes2);
+        let unchanged = changes2
+            .iter()
+            .find(|c| matches!(c, SourceChange::Unchanged { .. }));
+        assert!(
+            unchanged.is_some(),
+            "expected unchanged file (b.txt), got {:?}",
+            changes2
+        );
     }
 
     #[test]

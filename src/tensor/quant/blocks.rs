@@ -174,9 +174,9 @@ impl BlockQ8K {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
 pub struct BlockIQ1S {
-    pub d: f16,           // super block scale
-    pub qs: [u8; 32],     // 8 groups of 4 bytes: indices into grid
-    pub qh: [u16; 8],     // high bits + signs
+    pub d: f16,       // super block scale
+    pub qs: [u8; 32], // 8 groups of 4 bytes: indices into grid
+    pub qh: [u16; 8], // high bits + signs
 }
 impl BlockIQ1S {
     pub const BLOCK_SIZE: usize = 256;
@@ -187,9 +187,9 @@ impl BlockIQ1S {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
 pub struct BlockIQ1M {
-    pub qs: [u8; 32],      // 8 groups of 4 bytes: indices into grid
-    pub qh: [u8; 16],      // high bits
-    pub scales: [u8; 8],   // per-sub-block scales (packed)
+    pub qs: [u8; 32],    // 8 groups of 4 bytes: indices into grid
+    pub qh: [u8; 16],    // high bits
+    pub scales: [u8; 8], // per-sub-block scales (packed)
 }
 impl BlockIQ1M {
     pub const BLOCK_SIZE: usize = 256;
@@ -200,8 +200,8 @@ impl BlockIQ1M {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
 pub struct BlockIQ2XXS {
-    pub d: f16,            // super block scale
-    pub qs: [u16; 32],     // 8 groups: each has 4 u16 grid indices
+    pub d: f16,        // super block scale
+    pub qs: [u16; 32], // 8 groups: each has 4 u16 grid indices
 }
 impl BlockIQ2XXS {
     pub const BLOCK_SIZE: usize = 256;
@@ -212,9 +212,9 @@ impl BlockIQ2XXS {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
 pub struct BlockIQ2XS {
-    pub d: f16,            // super block scale
-    pub qs: [u16; 32],     // 8 groups of 4 u16 grid indices
-    pub scales: [u8; 8],   // per-sub-block scales (4-bit packed)
+    pub d: f16,          // super block scale
+    pub qs: [u16; 32],   // 8 groups of 4 u16 grid indices
+    pub scales: [u8; 8], // per-sub-block scales (4-bit packed)
 }
 impl BlockIQ2XS {
     pub const BLOCK_SIZE: usize = 256;
@@ -225,10 +225,10 @@ impl BlockIQ2XS {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
 pub struct BlockIQ2S {
-    pub d: f16,            // super block scale
-    pub qs: [u8; 64],      // quantized values
-    pub qh: [u8; 8],       // high bits
-    pub scales: [u8; 8],   // per-sub-block scales
+    pub d: f16,          // super block scale
+    pub qs: [u8; 64],    // quantized values
+    pub qh: [u8; 8],     // high bits
+    pub scales: [u8; 8], // per-sub-block scales
 }
 impl BlockIQ2S {
     pub const BLOCK_SIZE: usize = 256;
@@ -239,8 +239,8 @@ impl BlockIQ2S {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
 pub struct BlockIQ3XXS {
-    pub d: f16,            // super block scale
-    pub qs: [u8; 96],      // 3-bit quantized values (256 * 3 / 8 = 96) + high bits packed in
+    pub d: f16,       // super block scale
+    pub qs: [u8; 96], // 3-bit quantized values (256 * 3 / 8 = 96) + high bits packed in
 }
 impl BlockIQ3XXS {
     pub const BLOCK_SIZE: usize = 256;
@@ -251,11 +251,11 @@ impl BlockIQ3XXS {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
 pub struct BlockIQ3S {
-    pub d: f16,            // super block scale
-    pub qs: [u8; 64],      // 2-bit values
-    pub qh: [u8; 32],      // high bits
-    pub signs: [u8; 8],    // sign bits
-    pub scales: [u8; 4],   // per-sub-block scales
+    pub d: f16,          // super block scale
+    pub qs: [u8; 64],    // 2-bit values
+    pub qh: [u8; 32],    // high bits
+    pub signs: [u8; 8],  // sign bits
+    pub scales: [u8; 4], // per-sub-block scales
 }
 impl BlockIQ3S {
     pub const BLOCK_SIZE: usize = 256;
@@ -281,8 +281,8 @@ impl BlockIQ4XS {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
 pub struct BlockIQ4NL {
-    pub d: f16,            // scale
-    pub qs: [u8; 16],      // 4-bit quantized values (32/2 = 16)
+    pub d: f16,       // scale
+    pub qs: [u8; 16], // 4-bit quantized values (32/2 = 16)
 }
 impl BlockIQ4NL {
     pub const BLOCK_SIZE: usize = 32;

@@ -61,12 +61,7 @@ impl Dx12WeightStore {
         self.cpu_f32_cache.get(name)
     }
 
-    fn upload_f32(
-        &mut self,
-        ctx: &Dx12Context,
-        name: &str,
-        tensor: &Tensor,
-    ) -> BackendResult<()> {
+    fn upload_f32(&mut self, ctx: &Dx12Context, name: &str, tensor: &Tensor) -> BackendResult<()> {
         let numel = tensor.numel();
         let shape = tensor.shape().to_vec();
         let f32_data: Vec<f32> = if tensor.dtype() == DType::F32 {
@@ -95,17 +90,18 @@ impl Dx12WeightStore {
         let raw_bytes = tensor.data();
         let buffer = ctx.create_buffer_with_raw_bytes(raw_bytes)?;
         self.total_bytes += raw_bytes.len();
-        self.quant_weights
-            .insert(name.to_string(), QuantEntry { buffer, dtype, shape });
+        self.quant_weights.insert(
+            name.to_string(),
+            QuantEntry {
+                buffer,
+                dtype,
+                shape,
+            },
+        );
         Ok(())
     }
 
-    fn upload_auto(
-        &mut self,
-        ctx: &Dx12Context,
-        name: &str,
-        tensor: &Tensor,
-    ) -> BackendResult<()> {
+    fn upload_auto(&mut self, ctx: &Dx12Context, name: &str, tensor: &Tensor) -> BackendResult<()> {
         let dt = tensor.dtype();
         let is_2d = tensor.shape().len() >= 2;
         if is_2d && dt.is_quantized() && matches!(dt, DType::Q8_0 | DType::Q4K | DType::Q6K) {
@@ -239,8 +235,7 @@ impl Dx12GpuInference {
             .iter()
             .enumerate()
             .map(|(i, l)| {
-                l.attention().is_some()
-                    && weights.contains(&format!("blk.{}.attn_q.weight", i))
+                l.attention().is_some() && weights.contains(&format!("blk.{}.attn_q.weight", i))
             })
             .collect();
 
@@ -291,14 +286,24 @@ impl Dx12GpuInference {
         let logits = ctx.create_persistent_buffer(config.vocab_size)?;
         let dequant_scratch = ctx.create_persistent_buffer(dequant_scratch_floats)?;
 
-        let max_q_out = layers.iter().filter_map(|l| l.attention())
-            .map(|a| a.wq.out_features).max().unwrap_or(config.hidden_size);
-        let max_kv_flat = layers.iter().filter_map(|l| l.attention())
+        let max_q_out = layers
+            .iter()
+            .filter_map(|l| l.attention())
+            .map(|a| a.wq.out_features)
+            .max()
+            .unwrap_or(config.hidden_size);
+        let max_kv_flat = layers
+            .iter()
+            .filter_map(|l| l.attention())
             .map(|a| config.num_kv_heads * a.key_length.max(a.value_length))
-            .max().unwrap_or(config.hidden_size);
-        let max_attn_out = layers.iter().filter_map(|l| l.attention())
+            .max()
+            .unwrap_or(config.hidden_size);
+        let max_attn_out = layers
+            .iter()
+            .filter_map(|l| l.attention())
             .map(|a| config.num_heads * a.value_length)
-            .max().unwrap_or(config.hidden_size);
+            .max()
+            .unwrap_or(config.hidden_size);
 
         let attn_q = ctx.create_persistent_buffer(max_q_out.max(1))?;
         let attn_k = ctx.create_persistent_buffer(max_kv_flat.max(1))?;
@@ -312,8 +317,12 @@ impl Dx12GpuInference {
                 if let Some(attn) = layers[i].attention() {
                     let kl = attn.key_length;
                     let vl = attn.value_length;
-                    k_caches.push(Some(ctx.create_persistent_buffer(config.num_kv_heads * max_seq_len * kl)?));
-                    v_caches.push(Some(ctx.create_persistent_buffer(config.num_kv_heads * max_seq_len * vl)?));
+                    k_caches.push(Some(
+                        ctx.create_persistent_buffer(config.num_kv_heads * max_seq_len * kl)?,
+                    ));
+                    v_caches.push(Some(
+                        ctx.create_persistent_buffer(config.num_kv_heads * max_seq_len * vl)?,
+                    ));
                 } else {
                     k_caches.push(None);
                     v_caches.push(None);
@@ -329,7 +338,8 @@ impl Dx12GpuInference {
         let moe_expert_up = ctx.create_persistent_buffer(expert_intermediate)?;
         let moe_expert_down = ctx.create_persistent_buffer(config.hidden_size)?;
         let moe_expert_out = ctx.create_persistent_buffer(config.hidden_size)?;
-        let scratch_size = config.hidden_size
+        let scratch_size = config
+            .hidden_size
             .max(config.intermediate_size)
             .max(expert_intermediate);
         let moe_temp = ctx.create_persistent_buffer(scratch_size)?;
@@ -386,16 +396,27 @@ impl Dx12GpuInference {
 
     pub fn forward(&mut self, token_id: u32) -> BackendResult<Vec<f32>> {
         self.embed_token(token_id)?;
-        self.ctx.copy_buffer(&self.hidden, &self.residual, bytes_of_f32(self.config.hidden_size))?;
+        self.ctx.copy_buffer(
+            &self.hidden,
+            &self.residual,
+            bytes_of_f32(self.config.hidden_size),
+        )?;
 
         for layer_idx in 0..self.config.num_layers {
             self.process_layer(layer_idx)?;
         }
 
-        self.norm_gpu("output_norm.weight", "output_norm.bias", BufRef::Hidden, BufRef::HiddenNorm)?;
+        self.norm_gpu(
+            "output_norm.weight",
+            "output_norm.bias",
+            BufRef::Hidden,
+            BufRef::HiddenNorm,
+        )?;
         self.linear_gpu("output.weight", None, BufRef::HiddenNorm, BufRef::Logits)?;
 
-        let mut logits = self.ctx.read_persistent_buffer(&self.logits, self.config.vocab_size)?;
+        let mut logits = self
+            .ctx
+            .read_persistent_buffer(&self.logits, self.config.vocab_size)?;
 
         // Final logit softcapping (Gemma2): logits = cap * tanh(logits / cap)
         if self.config.final_logit_softcap > 0.0 {
@@ -411,7 +432,9 @@ impl Dx12GpuInference {
 
     pub fn forward_batch(&mut self, token_ids: &[u32]) -> BackendResult<Vec<f32>> {
         if token_ids.is_empty() {
-            return Err(BackendError::InvalidArgument("Empty token batch".to_string()));
+            return Err(BackendError::InvalidArgument(
+                "Empty token batch".to_string(),
+            ));
         }
         for &tid in &token_ids[..token_ids.len() - 1] {
             self.prefill_token(tid)?;
@@ -421,7 +444,11 @@ impl Dx12GpuInference {
 
     pub fn prefill_token(&mut self, token_id: u32) -> BackendResult<()> {
         self.embed_token(token_id)?;
-        self.ctx.copy_buffer(&self.hidden, &self.residual, bytes_of_f32(self.config.hidden_size))?;
+        self.ctx.copy_buffer(
+            &self.hidden,
+            &self.residual,
+            bytes_of_f32(self.config.hidden_size),
+        )?;
         for layer_idx in 0..self.config.num_layers {
             self.process_layer(layer_idx)?;
         }
@@ -433,7 +460,9 @@ impl Dx12GpuInference {
         self.pos = 0;
         let zeros_h = vec![0.0f32; self.config.hidden_size];
         let _ = self.ctx.write_to_persistent_buffer(&self.hidden, &zeros_h);
-        let _ = self.ctx.write_to_persistent_buffer(&self.residual, &zeros_h);
+        let _ = self
+            .ctx
+            .write_to_persistent_buffer(&self.residual, &zeros_h);
         for kc in self.k_caches.iter() {
             if let Some(buf) = kc {
                 let n = buf.num_elements;
@@ -469,7 +498,8 @@ impl Dx12GpuInference {
                 .collect();
             self.ctx.write_to_persistent_buffer(&self.hidden, &scaled)
         } else {
-            self.ctx.write_to_persistent_buffer(&self.hidden, &self.cpu_embeddings[offset..offset + hs])
+            self.ctx
+                .write_to_persistent_buffer(&self.hidden, &self.cpu_embeddings[offset..offset + hs])
         }
     }
 
@@ -507,14 +537,16 @@ impl Dx12GpuInference {
         // Identity (Mamba): output = x + ssm(norm(x)), skip FFN
         if matches!(&self.layers[layer_idx].ffn_layer, FfnLayer::Identity) {
             self.dispatch_add(&self.residual, &self.hidden_norm, &self.hidden)?;
-            self.ctx.copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
+            self.ctx
+                .copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
             return Ok(());
         }
 
         if is_parallel {
             // Parallel residual: output = x + attn(norm(x)) + ffn(norm(x))
             // attn output is in hidden_norm; save it to ffn_down (scratch)
-            self.ctx.copy_buffer(&self.hidden_norm, &self.ffn_down, bytes_of_f32(hs))?;
+            self.ctx
+                .copy_buffer(&self.hidden_norm, &self.ffn_down, bytes_of_f32(hs))?;
 
             // Re-run attn_norm since attention_forward overwrote hidden_norm
             self.norm_gpu(
@@ -534,9 +566,11 @@ impl Dx12GpuInference {
 
             // hidden = residual + attn_out (ffn_down) + ffn_out (hidden_norm)
             self.dispatch_add(&self.residual, &self.ffn_down, &self.hidden)?;
-            self.ctx.copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
+            self.ctx
+                .copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
             self.dispatch_add(&self.residual, &self.hidden_norm, &self.hidden)?;
-            self.ctx.copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
+            self.ctx
+                .copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
         } else {
             // Serial residual
             // Post-attention normalization: normalize attention output BEFORE adding residual
@@ -547,12 +581,14 @@ impl Dx12GpuInference {
                     BufRef::HiddenNorm,
                     BufRef::FfnDown,
                 )?;
-                self.ctx.copy_buffer(&self.ffn_down, &self.hidden_norm, bytes_of_f32(hs))?;
+                self.ctx
+                    .copy_buffer(&self.ffn_down, &self.hidden_norm, bytes_of_f32(hs))?;
             }
 
             // h = x + (post_attn_normed) attn_out
             self.dispatch_add(&self.residual, &self.hidden_norm, &self.hidden)?;
-            self.ctx.copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
+            self.ctx
+                .copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
 
             // FFN norm
             self.norm_gpu(
@@ -578,12 +614,14 @@ impl Dx12GpuInference {
                     BufRef::HiddenNorm,
                     BufRef::FfnDown,
                 )?;
-                self.ctx.copy_buffer(&self.ffn_down, &self.hidden_norm, bytes_of_f32(hs))?;
+                self.ctx
+                    .copy_buffer(&self.ffn_down, &self.hidden_norm, bytes_of_f32(hs))?;
             }
 
             // FFN residual add
             self.dispatch_add(&self.residual, &self.hidden_norm, &self.hidden)?;
-            self.ctx.copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
+            self.ctx
+                .copy_buffer(&self.hidden, &self.residual, bytes_of_f32(hs))?;
         }
 
         Ok(())
@@ -608,9 +646,18 @@ impl Dx12GpuInference {
         let q_bias_name = format!("blk.{}.attn_q.bias", layer_idx);
         let k_bias_name = format!("blk.{}.attn_k.bias", layer_idx);
         let v_bias_name = format!("blk.{}.attn_v.bias", layer_idx);
-        let q_bias = self.weights.contains(&q_bias_name).then_some(q_bias_name.as_str());
-        let k_bias = self.weights.contains(&k_bias_name).then_some(k_bias_name.as_str());
-        let v_bias = self.weights.contains(&v_bias_name).then_some(v_bias_name.as_str());
+        let q_bias = self
+            .weights
+            .contains(&q_bias_name)
+            .then_some(q_bias_name.as_str());
+        let k_bias = self
+            .weights
+            .contains(&k_bias_name)
+            .then_some(k_bias_name.as_str());
+        let v_bias = self
+            .weights
+            .contains(&v_bias_name)
+            .then_some(v_bias_name.as_str());
 
         self.linear_gpu(
             &format!("blk.{}.attn_q.weight", layer_idx),
@@ -635,8 +682,12 @@ impl Dx12GpuInference {
         self.dispatch_rope(num_heads, num_kv_heads, kl, self.pos, use_neox, rope_dims)?;
 
         // Read K/V from GPU, update KV caches
-        let k_new = self.ctx.read_persistent_buffer(&self.attn_k, num_kv_heads * kl)?;
-        let v_new = self.ctx.read_persistent_buffer(&self.attn_v, num_kv_heads * vl)?;
+        let k_new = self
+            .ctx
+            .read_persistent_buffer(&self.attn_k, num_kv_heads * kl)?;
+        let v_new = self
+            .ctx
+            .read_persistent_buffer(&self.attn_v, num_kv_heads * vl)?;
 
         if let Some(k_cache) = &self.k_caches[layer_idx] {
             for h in 0..num_kv_heads {
@@ -662,13 +713,22 @@ impl Dx12GpuInference {
         let kv_len = self.pos + 1;
         let softcap = attn.attn_logit_softcap;
         self.dispatch_attention_cached(
-            layer_idx, num_heads, num_kv_heads, kl, vl, kv_len, scale, softcap,
+            layer_idx,
+            num_heads,
+            num_kv_heads,
+            kl,
+            vl,
+            kv_len,
+            scale,
+            softcap,
         )?;
 
         let wo_bias_name = format!("blk.{}.attn_output.bias", layer_idx);
         self.linear_gpu(
             &format!("blk.{}.attn_output.weight", layer_idx),
-            self.weights.contains(&wo_bias_name).then_some(wo_bias_name.as_str()),
+            self.weights
+                .contains(&wo_bias_name)
+                .then_some(wo_bias_name.as_str()),
             BufRef::AttnOut,
             BufRef::HiddenNorm,
         )?;
@@ -720,7 +780,9 @@ impl Dx12GpuInference {
         // up = hidden_norm @ W_up (+ bias)
         self.linear_gpu(
             &format!("{}.ffn_up.weight", prefix),
-            self.weights.contains(&up_bias_name).then_some(up_bias_name.as_str()),
+            self.weights
+                .contains(&up_bias_name)
+                .then_some(up_bias_name.as_str()),
             BufRef::HiddenNorm,
             BufRef::FfnUp,
         )?;
@@ -735,7 +797,9 @@ impl Dx12GpuInference {
         // down projection: ffn_up @ W_down (+ bias) → hidden_norm
         self.linear_gpu(
             &format!("{}.ffn_down.weight", prefix),
-            self.weights.contains(&down_bias_name).then_some(down_bias_name.as_str()),
+            self.weights
+                .contains(&down_bias_name)
+                .then_some(down_bias_name.as_str()),
             BufRef::FfnUp,
             BufRef::HiddenNorm,
         )?;
@@ -784,7 +848,8 @@ impl Dx12GpuInference {
             .map(|&l| (l - max_top).exp() / exp_sum)
             .collect();
 
-        self.ctx.write_to_persistent_buffer(&self.moe_hidden, &vec![0.0f32; hs])?;
+        self.ctx
+            .write_to_persistent_buffer(&self.moe_hidden, &vec![0.0f32; hs])?;
 
         for (sel_idx, &expert_idx) in top_indices.iter().enumerate() {
             let weight = routing_weights[sel_idx];
@@ -794,9 +859,12 @@ impl Dx12GpuInference {
             let up_name = format!("{}.ffn_experts.{}.up.weight", prefix, expert_idx);
             let down_name = format!("{}.ffn_experts.{}.down.weight", prefix, expert_idx);
 
-            self.weights.upload_auto(&self.ctx, &gate_name, &expert.gate_proj)?;
-            self.weights.upload_auto(&self.ctx, &up_name, &expert.up_proj)?;
-            self.weights.upload_auto(&self.ctx, &down_name, &expert.down_proj)?;
+            self.weights
+                .upload_auto(&self.ctx, &gate_name, &expert.gate_proj)?;
+            self.weights
+                .upload_auto(&self.ctx, &up_name, &expert.up_proj)?;
+            self.weights
+                .upload_auto(&self.ctx, &down_name, &expert.down_proj)?;
 
             self.linear_gpu(&gate_name, None, BufRef::HiddenNorm, BufRef::MoeGate)?;
             self.dispatch_silu(&self.moe_expert_gate, expert_inter)?;
@@ -814,11 +882,15 @@ impl Dx12GpuInference {
 
             self.dispatch_scale(&self.moe_expert_out, weight, &self.moe_temp, hs)?;
             self.dispatch_add(&self.moe_hidden, &self.moe_temp, &self.moe_expert_out)?;
-            self.ctx.copy_buffer(&self.moe_expert_out, &self.moe_hidden, bytes_of_f32(hs))?;
+            self.ctx
+                .copy_buffer(&self.moe_expert_out, &self.moe_hidden, bytes_of_f32(hs))?;
         }
 
         if !moe.shared_experts.is_empty() {
-            let gate_scale = if self.weights.contains(&format!("{}.ffn_gate_shexp_gate", prefix)) {
+            let gate_scale = if self
+                .weights
+                .contains(&format!("{}.ffn_gate_shexp_gate", prefix))
+            {
                 let h = self.ctx.read_persistent_buffer(&self.hidden_norm, hs)?;
                 let gw = moe
                     .shared_expert_gate
@@ -851,11 +923,13 @@ impl Dx12GpuInference {
 
                 self.dispatch_scale(&self.moe_expert_out, gate_scale, &self.moe_temp, hs)?;
                 self.dispatch_add(&self.moe_hidden, &self.moe_temp, &self.moe_expert_out)?;
-                self.ctx.copy_buffer(&self.moe_expert_out, &self.moe_hidden, bytes_of_f32(hs))?;
+                self.ctx
+                    .copy_buffer(&self.moe_expert_out, &self.moe_hidden, bytes_of_f32(hs))?;
             }
         }
 
-        self.ctx.copy_buffer(&self.moe_hidden, &self.hidden_norm, bytes_of_f32(hs))?;
+        self.ctx
+            .copy_buffer(&self.moe_hidden, &self.hidden_norm, bytes_of_f32(hs))?;
         Ok(())
     }
 
@@ -890,10 +964,12 @@ impl Dx12GpuInference {
         output: BufRef,
     ) -> BackendResult<()> {
         let n = self.config.hidden_size;
-        let w_data = self.weights.get_cpu_f32(weight_name)
-            .ok_or_else(|| BackendError::OperationFailed(format!("Missing CPU cache for {}", weight_name)))?;
-        let b_data = self.weights.get_cpu_f32(bias_name)
-            .ok_or_else(|| BackendError::OperationFailed(format!("Missing CPU cache for {}", bias_name)))?;
+        let w_data = self.weights.get_cpu_f32(weight_name).ok_or_else(|| {
+            BackendError::OperationFailed(format!("Missing CPU cache for {}", weight_name))
+        })?;
+        let b_data = self.weights.get_cpu_f32(bias_name).ok_or_else(|| {
+            BackendError::OperationFailed(format!("Missing CPU cache for {}", bias_name))
+        })?;
 
         let x_buf = self.resolve_buf(input);
         let out_buf = self.resolve_buf(output);
@@ -911,14 +987,11 @@ impl Dx12GpuInference {
         self.ctx.write_to_persistent_buffer(out_buf, &out_data)
     }
 
-    fn rms_norm_gpu(
-        &self,
-        weight_name: &str,
-        input: BufRef,
-        output: BufRef,
-    ) -> BackendResult<()> {
+    fn rms_norm_gpu(&self, weight_name: &str, input: BufRef, output: BufRef) -> BackendResult<()> {
         let n = self.config.hidden_size;
-        let w = self.weights.get_f32(weight_name)
+        let w = self
+            .weights
+            .get_f32(weight_name)
             .ok_or_else(|| BackendError::OperationFailed(format!("Missing {}", weight_name)))?;
 
         let x_buf = self.resolve_buf(input);
@@ -934,7 +1007,9 @@ impl Dx12GpuInference {
             wg,
         )?;
 
-        let partial_sums = self.ctx.read_persistent_buffer(&self.rms_partial_buf, self.rms_max_workgroups)?;
+        let partial_sums = self
+            .ctx
+            .read_persistent_buffer(&self.rms_partial_buf, self.rms_max_workgroups)?;
         let sum_sq: f32 = partial_sums.iter().sum();
         let rms_inv = 1.0 / (sum_sq / n as f32 + self.config.norm_eps).sqrt();
 
@@ -979,9 +1054,12 @@ impl Dx12GpuInference {
                 DType::Q8_0 => ("dequant_q8_0", 32usize),
                 DType::Q4K => ("dequant_q4_k", 256usize),
                 DType::Q6K => ("dequant_q6_k", 256usize),
-                _ => return Err(BackendError::OperationFailed(format!(
-                    "Unsupported quant type {:?} for {}", qw.dtype, weight_name
-                ))),
+                _ => {
+                    return Err(BackendError::OperationFailed(format!(
+                        "Unsupported quant type {:?} for {}",
+                        qw.dtype, weight_name
+                    )));
+                }
             };
 
             let num_blocks = num_elements / block_size;
@@ -1025,10 +1103,18 @@ impl Dx12GpuInference {
             return Ok(());
         }
 
-        Err(BackendError::OperationFailed(format!("Missing weight {}", weight_name)))
+        Err(BackendError::OperationFailed(format!(
+            "Missing weight {}",
+            weight_name
+        )))
     }
 
-    fn apply_bias(&self, bias_name: Option<&str>, out_buf: &GpuBuffer, n: usize) -> BackendResult<()> {
+    fn apply_bias(
+        &self,
+        bias_name: Option<&str>,
+        out_buf: &GpuBuffer,
+        n: usize,
+    ) -> BackendResult<()> {
         if let Some(bn) = bias_name {
             if let Some(bias) = self.weights.get_f32(bn) {
                 let root_constants = [n as u32];
@@ -1039,7 +1125,8 @@ impl Dx12GpuInference {
                     &root_constants,
                     wg,
                 )?;
-                self.ctx.copy_buffer(&self.moe_temp, out_buf, bytes_of_f32(n))?;
+                self.ctx
+                    .copy_buffer(&self.moe_temp, out_buf, bytes_of_f32(n))?;
             }
         }
         Ok(())
@@ -1049,33 +1136,50 @@ impl Dx12GpuInference {
         let n = self.config.hidden_size;
         let root_constants = [n as u32];
         let wg = Dx12Context::workgroup_count_1d(n, 256);
-        self.ctx.dispatch_persistent("add", &[a, b, out], &root_constants, wg)
+        self.ctx
+            .dispatch_persistent("add", &[a, b, out], &root_constants, wg)
     }
 
-    fn dispatch_mul(&self, a: &GpuBuffer, b: &GpuBuffer, out: &GpuBuffer, n: usize) -> BackendResult<()> {
+    fn dispatch_mul(
+        &self,
+        a: &GpuBuffer,
+        b: &GpuBuffer,
+        out: &GpuBuffer,
+        n: usize,
+    ) -> BackendResult<()> {
         let root_constants = [n as u32];
         let wg = Dx12Context::workgroup_count_1d(n, 256);
-        self.ctx.dispatch_persistent("mul", &[a, b, out], &root_constants, wg)
+        self.ctx
+            .dispatch_persistent("mul", &[a, b, out], &root_constants, wg)
     }
 
     fn dispatch_silu(&self, buf: &GpuBuffer, n: usize) -> BackendResult<()> {
         let root_constants = [n as u32];
         let wg = Dx12Context::workgroup_count_1d(n, 256);
-        self.ctx.dispatch_persistent("silu", &[buf, &self.moe_temp], &root_constants, wg)?;
+        self.ctx
+            .dispatch_persistent("silu", &[buf, &self.moe_temp], &root_constants, wg)?;
         self.ctx.copy_buffer(&self.moe_temp, buf, bytes_of_f32(n))
     }
 
     fn dispatch_gelu(&self, buf: &GpuBuffer, n: usize) -> BackendResult<()> {
         let root_constants = [n as u32];
         let wg = Dx12Context::workgroup_count_1d(n, 256);
-        self.ctx.dispatch_persistent("gelu", &[buf, &self.moe_temp], &root_constants, wg)?;
+        self.ctx
+            .dispatch_persistent("gelu", &[buf, &self.moe_temp], &root_constants, wg)?;
         self.ctx.copy_buffer(&self.moe_temp, buf, bytes_of_f32(n))
     }
 
-    fn dispatch_scale(&self, input: &GpuBuffer, scalar: f32, output: &GpuBuffer, n: usize) -> BackendResult<()> {
+    fn dispatch_scale(
+        &self,
+        input: &GpuBuffer,
+        scalar: f32,
+        output: &GpuBuffer,
+        n: usize,
+    ) -> BackendResult<()> {
         let root_constants = [n as u32, scalar.to_bits()];
         let wg = Dx12Context::workgroup_count_1d(n, 256);
-        self.ctx.dispatch_persistent("scale", &[input, output], &root_constants, wg)
+        self.ctx
+            .dispatch_persistent("scale", &[input, output], &root_constants, wg)
     }
 
     fn dispatch_rope(
@@ -1100,7 +1204,8 @@ impl Dx12GpuInference {
 
         let max_heads = num_q_heads.max(num_k_heads);
         let wg = (max_heads as u32, 1, 1);
-        self.ctx.dispatch_persistent("rope", &[&self.attn_q, &self.attn_k], &root_constants, wg)
+        self.ctx
+            .dispatch_persistent("rope", &[&self.attn_q, &self.attn_k], &root_constants, wg)
     }
 
     fn dispatch_attention_cached(
@@ -1114,9 +1219,11 @@ impl Dx12GpuInference {
         scale: f32,
         softcap: f32,
     ) -> BackendResult<()> {
-        let k_cache = self.k_caches[layer_idx].as_ref()
+        let k_cache = self.k_caches[layer_idx]
+            .as_ref()
             .ok_or_else(|| BackendError::OperationFailed("Missing K cache".into()))?;
-        let v_cache = self.v_caches[layer_idx].as_ref()
+        let v_cache = self.v_caches[layer_idx]
+            .as_ref()
             .ok_or_else(|| BackendError::OperationFailed("Missing V cache".into()))?;
 
         let root_constants = [
@@ -1193,10 +1300,20 @@ fn upload_layer_weights(
     i: usize,
     layer: &TransformerLayer,
 ) -> BackendResult<()> {
-    store.upload_f32(ctx, &format!("blk.{}.attn_norm.weight", i), layer.attn_norm.weight())?;
+    store.upload_f32(
+        ctx,
+        &format!("blk.{}.attn_norm.weight", i),
+        layer.attn_norm.weight(),
+    )?;
     if let Some(bias) = layer.attn_norm.bias() {
-        store.store_cpu_f32(&format!("blk.{}.attn_norm.weight", i), layer.attn_norm.weight().as_f32()?.to_vec());
-        store.store_cpu_f32(&format!("blk.{}.attn_norm.bias", i), bias.as_f32()?.to_vec());
+        store.store_cpu_f32(
+            &format!("blk.{}.attn_norm.weight", i),
+            layer.attn_norm.weight().as_f32()?.to_vec(),
+        );
+        store.store_cpu_f32(
+            &format!("blk.{}.attn_norm.bias", i),
+            bias.as_f32()?.to_vec(),
+        );
         store.upload_f32(ctx, &format!("blk.{}.attn_norm.bias", i), bias)?;
     }
 
@@ -1204,7 +1321,11 @@ fn upload_layer_weights(
         store.upload_auto(ctx, &format!("blk.{}.attn_q.weight", i), &attn.wq.weight)?;
         store.upload_auto(ctx, &format!("blk.{}.attn_k.weight", i), &attn.wk.weight)?;
         store.upload_auto(ctx, &format!("blk.{}.attn_v.weight", i), &attn.wv.weight)?;
-        store.upload_auto(ctx, &format!("blk.{}.attn_output.weight", i), &attn.wo.weight)?;
+        store.upload_auto(
+            ctx,
+            &format!("blk.{}.attn_output.weight", i),
+            &attn.wo.weight,
+        )?;
 
         if let Some(ref bias) = attn.wq.bias {
             store.upload_f32(ctx, &format!("blk.{}.attn_q.bias", i), bias)?;
@@ -1221,30 +1342,59 @@ fn upload_layer_weights(
     }
 
     if let Some(ref norm) = layer.post_attn_norm {
-        store.upload_f32(ctx, &format!("blk.{}.post_attention_norm.weight", i), norm.weight())?;
+        store.upload_f32(
+            ctx,
+            &format!("blk.{}.post_attention_norm.weight", i),
+            norm.weight(),
+        )?;
         if let Some(bias) = norm.bias() {
-            store.store_cpu_f32(&format!("blk.{}.post_attention_norm.weight", i), norm.weight().as_f32()?.to_vec());
-            store.store_cpu_f32(&format!("blk.{}.post_attention_norm.bias", i), bias.as_f32()?.to_vec());
+            store.store_cpu_f32(
+                &format!("blk.{}.post_attention_norm.weight", i),
+                norm.weight().as_f32()?.to_vec(),
+            );
+            store.store_cpu_f32(
+                &format!("blk.{}.post_attention_norm.bias", i),
+                bias.as_f32()?.to_vec(),
+            );
             store.upload_f32(ctx, &format!("blk.{}.post_attention_norm.bias", i), bias)?;
         }
     }
 
-    store.upload_f32(ctx, &format!("blk.{}.ffn_norm.weight", i), layer.ffn_norm.weight())?;
+    store.upload_f32(
+        ctx,
+        &format!("blk.{}.ffn_norm.weight", i),
+        layer.ffn_norm.weight(),
+    )?;
     if let Some(bias) = layer.ffn_norm.bias() {
-        store.store_cpu_f32(&format!("blk.{}.ffn_norm.weight", i), layer.ffn_norm.weight().as_f32()?.to_vec());
+        store.store_cpu_f32(
+            &format!("blk.{}.ffn_norm.weight", i),
+            layer.ffn_norm.weight().as_f32()?.to_vec(),
+        );
         store.store_cpu_f32(&format!("blk.{}.ffn_norm.bias", i), bias.as_f32()?.to_vec());
         store.upload_f32(ctx, &format!("blk.{}.ffn_norm.bias", i), bias)?;
     }
 
     match &layer.ffn_layer {
         FfnLayer::Dense(ffn) => {
-            store.upload_auto(ctx, &format!("blk.{}.ffn_gate.weight", i), &ffn.w_gate.weight)?;
+            store.upload_auto(
+                ctx,
+                &format!("blk.{}.ffn_gate.weight", i),
+                &ffn.w_gate.weight,
+            )?;
             store.upload_auto(ctx, &format!("blk.{}.ffn_up.weight", i), &ffn.w_up.weight)?;
-            store.upload_auto(ctx, &format!("blk.{}.ffn_down.weight", i), &ffn.w_down.weight)?;
+            store.upload_auto(
+                ctx,
+                &format!("blk.{}.ffn_down.weight", i),
+                &ffn.w_down.weight,
+            )?;
         }
         FfnLayer::NoGate(ffn) => {
             store.upload_auto(ctx, &format!("blk.{}.ffn_up.weight", i), &ffn.w_up.weight)?;
-            store.upload_auto(ctx, &format!("blk.{}.ffn_down.weight", i), &ffn.w_down.weight)?;
+            store.upload_auto(
+                ctx,
+                &format!("blk.{}.ffn_down.weight", i),
+                &ffn.w_down.weight,
+            )?;
             if let Some(ref bias) = ffn.w_up.bias {
                 store.upload_f32(ctx, &format!("blk.{}.ffn_up.bias", i), bias)?;
             }
@@ -1253,11 +1403,27 @@ fn upload_layer_weights(
             }
         }
         FfnLayer::Moe(moe) => {
-            store.upload_auto(ctx, &format!("blk.{}.ffn_gate_inp.weight", i), &moe.router.weight)?;
+            store.upload_auto(
+                ctx,
+                &format!("blk.{}.ffn_gate_inp.weight", i),
+                &moe.router.weight,
+            )?;
             for (se_idx, se) in moe.shared_experts.iter().enumerate() {
-                store.upload_auto(ctx, &format!("blk.{}.ffn_gate_shexp.{}.weight", i, se_idx), &se.gate_proj)?;
-                store.upload_auto(ctx, &format!("blk.{}.ffn_up_shexp.{}.weight", i, se_idx), &se.up_proj)?;
-                store.upload_auto(ctx, &format!("blk.{}.ffn_down_shexp.{}.weight", i, se_idx), &se.down_proj)?;
+                store.upload_auto(
+                    ctx,
+                    &format!("blk.{}.ffn_gate_shexp.{}.weight", i, se_idx),
+                    &se.gate_proj,
+                )?;
+                store.upload_auto(
+                    ctx,
+                    &format!("blk.{}.ffn_up_shexp.{}.weight", i, se_idx),
+                    &se.up_proj,
+                )?;
+                store.upload_auto(
+                    ctx,
+                    &format!("blk.{}.ffn_down_shexp.{}.weight", i, se_idx),
+                    &se.down_proj,
+                )?;
             }
             if let Some(ref gate) = moe.shared_expert_gate {
                 store.upload_f32(ctx, &format!("blk.{}.ffn_gate_shexp_gate", i), gate)?;
@@ -1266,10 +1432,20 @@ fn upload_layer_weights(
     }
 
     if let Some(ref norm) = layer.post_ffn_norm {
-        store.upload_f32(ctx, &format!("blk.{}.post_ffw_norm.weight", i), norm.weight())?;
+        store.upload_f32(
+            ctx,
+            &format!("blk.{}.post_ffw_norm.weight", i),
+            norm.weight(),
+        )?;
         if let Some(bias) = norm.bias() {
-            store.store_cpu_f32(&format!("blk.{}.post_ffw_norm.weight", i), norm.weight().as_f32()?.to_vec());
-            store.store_cpu_f32(&format!("blk.{}.post_ffw_norm.bias", i), bias.as_f32()?.to_vec());
+            store.store_cpu_f32(
+                &format!("blk.{}.post_ffw_norm.weight", i),
+                norm.weight().as_f32()?.to_vec(),
+            );
+            store.store_cpu_f32(
+                &format!("blk.{}.post_ffw_norm.bias", i),
+                bias.as_f32()?.to_vec(),
+            );
             store.upload_f32(ctx, &format!("blk.{}.post_ffw_norm.bias", i), bias)?;
         }
     }

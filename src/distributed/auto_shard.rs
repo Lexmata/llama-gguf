@@ -5,8 +5,8 @@
 
 use std::ops::Range;
 
-use super::proto::shard_service_client::ShardServiceClient;
 use super::proto::CapabilitiesRequest;
+use super::proto::shard_service_client::ShardServiceClient;
 use super::{DistributedError, DistributedResult};
 
 /// Hardware capabilities of a shard node, collected via gRPC probe

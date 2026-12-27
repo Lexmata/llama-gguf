@@ -51,7 +51,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let head_dim = model.config().head_dim;
 
     let mut v = Tensor::zeros(vec![num_kv_heads * head_dim], DType::F32);
-    layer.attention().unwrap().wv.forward(&x_vec, &mut v, &backend)?;
+    layer
+        .attention()
+        .unwrap()
+        .wv
+        .forward(&x_vec, &mut v, &backend)?;
 
     // At pos=0, attention output = V replicated
     let v_data = v.as_f32()?;
@@ -115,7 +119,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Up projection
     let mut up_out = Tensor::zeros(vec![intermediate_size], DType::F32);
-    layer.ffn().unwrap().w_up.forward(&normed_ffn, &mut up_out, &backend)?;
+    layer
+        .ffn()
+        .unwrap()
+        .w_up
+        .forward(&normed_ffn, &mut up_out, &backend)?;
 
     let up_data = up_out.as_f32()?;
     print_stats("Up projection", up_data);

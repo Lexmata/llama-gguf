@@ -91,11 +91,7 @@ fn silu(x: f32) -> f32 {
 
 #[inline]
 fn softplus(x: f32) -> f32 {
-    if x > 20.0 {
-        x
-    } else {
-        (1.0 + x.exp()).ln()
-    }
+    if x > 20.0 { x } else { (1.0 + x.exp()).ln() }
 }
 
 impl MambaLayer {
@@ -143,8 +139,6 @@ impl MambaLayer {
         // dt = softplus(dt_raw @ ssm_dt + ssm_dt_bias) [d_inner]
         let dt = self.compute_dt(&dt_raw, backend)?;
 
-        
-
         // 5. Selective scan
         let a_data = self.ssm_a.as_f32()?;
         let d_data = self
@@ -163,8 +157,7 @@ impl MambaLayer {
                 let a_dn = a_data[d * d_state + n];
                 let decay = (a_dn * dt[d]).exp();
                 let idx = d * d_state + n;
-                state.ssm_state[idx] =
-                    decay * state.ssm_state[idx] + b[n] * dt[d] * x_ssm[d];
+                state.ssm_state[idx] = decay * state.ssm_state[idx] + b[n] * dt[d] * x_ssm[d];
                 out_d += c[n] * state.ssm_state[idx];
             }
             // Skip connection D
@@ -187,11 +180,7 @@ impl MambaLayer {
         Ok(result)
     }
 
-    fn apply_conv1d(
-        &self,
-        x: &[f32],
-        state: &mut MambaState,
-    ) -> ModelResult<Vec<f32>> {
+    fn apply_conv1d(&self, x: &[f32], state: &mut MambaState) -> ModelResult<Vec<f32>> {
         let cfg = &self.config;
         let d_inner = cfg.d_inner;
         let ks = cfg.conv_kernel;
@@ -219,9 +208,7 @@ impl MambaLayer {
 
         // Update state
         if buf_len > 1 {
-            state
-                .conv_state
-                .copy_within(d_inner..buf_len * d_inner, 0);
+            state.conv_state.copy_within(d_inner..buf_len * d_inner, 0);
         }
         let last_start = (buf_len - 1) * d_inner;
         state.conv_state[last_start..last_start + d_inner].copy_from_slice(x);

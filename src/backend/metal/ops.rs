@@ -442,11 +442,7 @@ pub fn matmul(ctx: &MetalContext, a: &Tensor, b: &Tensor, out: &mut Tensor) -> B
     };
     let param_bytes = bytemuck::bytes_of(&params);
 
-    let threadgroup_count = MTLSize::new(
-        ((n + 15) / 16) as u64,
-        ((m + 15) / 16) as u64,
-        1,
-    );
+    let threadgroup_count = MTLSize::new(((n + 15) / 16) as u64, ((m + 15) / 16) as u64, 1);
     let threadgroup_size = MTLSize::new(16, 16, 1);
 
     ctx.dispatch_threadgroups(
@@ -586,12 +582,7 @@ pub fn vec_mat_q(
 }
 
 /// Quantized matrix-vector multiply (2-pass GPU: dequant + matvec)
-pub fn matvec_q(
-    ctx: &MetalContext,
-    a: &Tensor,
-    b: &Tensor,
-    out: &mut Tensor,
-) -> BackendResult<()> {
+pub fn matvec_q(ctx: &MetalContext, a: &Tensor, b: &Tensor, out: &mut Tensor) -> BackendResult<()> {
     use crate::tensor::DType;
 
     if a.dtype() == DType::F32 {

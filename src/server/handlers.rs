@@ -12,15 +12,15 @@ use futures::stream::{self, Stream};
 use tokio::sync::{Mutex, RwLock, Semaphore};
 
 #[cfg(feature = "rag")]
-use std::collections::HashMap;
-#[cfg(feature = "rag")]
 use axum::extract::Path;
+#[cfg(feature = "rag")]
+use std::collections::HashMap;
 
 use crate::engine::ChatTemplate;
 use crate::model::ModelConfig;
 use crate::model::embeddings::{EmbeddingConfig, EmbeddingExtractor};
-use crate::sampling::{Sampler, SamplerConfig};
 use crate::sampling::grammar::{Grammar, GrammarSampler};
+use crate::sampling::{Sampler, SamplerConfig};
 use crate::tokenizer::Tokenizer;
 use crate::{Backend, Model};
 
@@ -249,8 +249,7 @@ pub async fn embeddings(
                 });
             }
             Err(e) => {
-                let error =
-                    ErrorResponse::new(format!("Embedding failed: {}", e), "server_error");
+                let error = ErrorResponse::new(format!("Embedding failed: {}", e), "server_error");
                 return (StatusCode::INTERNAL_SERVER_ERROR, Json(error)).into_response();
             }
         }
@@ -314,30 +313,18 @@ pub async fn chat_completions(
     .await
     {
         Ok((response_text, prompt_tokens, completion_tokens)) => {
-            let (message, finish_reason) =
-                if has_tools {
-                    match parse_tool_calls(&response_text, forced_function.as_deref()) {
-                        Some(tool_calls) => (
-                            ChatMessage {
-                                role: Role::Assistant,
-                                content: String::new(),
-                                tool_calls: Some(tool_calls),
-                                tool_call_id: None,
-                            },
-                            "tool_calls".to_string(),
-                        ),
-                        None => (
-                            ChatMessage {
-                                role: Role::Assistant,
-                                content: response_text.clone(),
-                                tool_calls: None,
-                                tool_call_id: None,
-                            },
-                            "stop".to_string(),
-                        ),
-                    }
-                } else {
-                    (
+            let (message, finish_reason) = if has_tools {
+                match parse_tool_calls(&response_text, forced_function.as_deref()) {
+                    Some(tool_calls) => (
+                        ChatMessage {
+                            role: Role::Assistant,
+                            content: String::new(),
+                            tool_calls: Some(tool_calls),
+                            tool_call_id: None,
+                        },
+                        "tool_calls".to_string(),
+                    ),
+                    None => (
                         ChatMessage {
                             role: Role::Assistant,
                             content: response_text.clone(),
@@ -345,8 +332,19 @@ pub async fn chat_completions(
                             tool_call_id: None,
                         },
                         "stop".to_string(),
-                    )
-                };
+                    ),
+                }
+            } else {
+                (
+                    ChatMessage {
+                        role: Role::Assistant,
+                        content: response_text.clone(),
+                        tool_calls: None,
+                        tool_call_id: None,
+                    },
+                    "stop".to_string(),
+                )
+            };
 
             if request.stream {
                 let stream = create_chat_stream(
@@ -455,14 +453,12 @@ pub async fn load_model(
     tracing::info!("Hot-swap: loading model from {}", request.model_path);
 
     match reload_model_from_path(&state, &request.model_path).await {
-        Ok((name, ctx_size)) => {
-            Json(LoadModelResponse {
-                status: "loaded".to_string(),
-                model: name,
-                context_size: ctx_size,
-            })
-            .into_response()
-        }
+        Ok((name, ctx_size)) => Json(LoadModelResponse {
+            status: "loaded".to_string(),
+            model: name,
+            context_size: ctx_size,
+        })
+        .into_response(),
         Err(e) => {
             let error = ErrorResponse::new(format!("Model load failed: {}", e), "server_error");
             (StatusCode::INTERNAL_SERVER_ERROR, Json(error)).into_response()
@@ -647,11 +643,7 @@ fn parse_tool_calls(text: &str, forced_name: Option<&str>) -> Option<Vec<ToolCal
         });
     }
 
-    if calls.is_empty() {
-        None
-    } else {
-        Some(calls)
-    }
+    if calls.is_empty() { None } else { Some(calls) }
 }
 
 /// Extract the first JSON object from text (handles markdown code blocks, etc.)
@@ -724,12 +716,7 @@ async fn generate_response(
     // Optional grammar sampler for structured JSON output
     let mut grammar_sampler = if use_json_grammar {
         let vocab: Vec<String> = (0..config.vocab_size as u32)
-            .map(|id| {
-                tokenizer
-                    .get_token(id)
-                    .unwrap_or("")
-                    .to_string()
-            })
+            .map(|id| tokenizer.get_token(id).unwrap_or("").to_string())
             .collect();
         Some(GrammarSampler::new(
             Grammar::Json(crate::sampling::grammar::JsonGrammar {
@@ -805,7 +792,10 @@ async fn generate_response(
             all_tokens.push(next_token);
             completion_tokens += 1;
 
-            if grammar_sampler.as_ref().map_or(false, |gs| gs.is_complete()) {
+            if grammar_sampler
+                .as_ref()
+                .map_or(false, |gs| gs.is_complete())
+            {
                 break;
             }
         } else {

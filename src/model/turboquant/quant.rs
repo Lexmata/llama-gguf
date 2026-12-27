@@ -70,12 +70,18 @@ impl TurboQuantEngine {
     /// 1. Rotate: x' = R * x
     /// 2. Scalar quantize x' → packed indices
     /// 3. If QJL enabled: compute residual r = x' - dequant(x'), compress with QJL
-    pub fn compress(&self, x: &[f32], rotated_buf: &mut Vec<f32>, deq_buf: &mut Vec<f32>) -> CompressedVector {
+    pub fn compress(
+        &self,
+        x: &[f32],
+        rotated_buf: &mut Vec<f32>,
+        deq_buf: &mut Vec<f32>,
+    ) -> CompressedVector {
         rotated_buf.resize(self.padded_dim, 0.0);
         self.rotation.rotate(x, rotated_buf);
 
         let mut packed_indices = Vec::new();
-        self.codebook.quantize_vector(rotated_buf, &mut packed_indices);
+        self.codebook
+            .quantize_vector(rotated_buf, &mut packed_indices);
 
         let (qjl_bits, residual_norm) = if let Some(ref proj) = self.qjl {
             deq_buf.clear();
@@ -114,9 +120,11 @@ impl TurboQuantEngine {
         rotated_query_buf.resize(self.padded_dim, 0.0);
         self.rotation.rotate(query, rotated_query_buf);
 
-        let polar_score = self
-            .codebook
-            .dot_with_packed(rotated_query_buf, &compressed.packed_indices, self.padded_dim);
+        let polar_score = self.codebook.dot_with_packed(
+            rotated_query_buf,
+            &compressed.packed_indices,
+            self.padded_dim,
+        );
 
         if let (Some(proj), Some(bits), Some(norm)) =
             (&self.qjl, &compressed.qjl_bits, compressed.residual_norm)
@@ -141,15 +149,20 @@ impl TurboQuantEngine {
         rotated_query_buf.resize(self.padded_dim, 0.0);
         self.rotation.rotate(query, rotated_query_buf);
 
-        let projected_query = self.qjl.as_ref().map(|proj| proj.project_query(rotated_query_buf));
+        let projected_query = self
+            .qjl
+            .as_ref()
+            .map(|proj| proj.project_query(rotated_query_buf));
 
         scores.clear();
         scores.reserve(keys.len());
 
         for key in keys {
-            let polar_score = self
-                .codebook
-                .dot_with_packed(rotated_query_buf, &key.packed_indices, self.padded_dim);
+            let polar_score = self.codebook.dot_with_packed(
+                rotated_query_buf,
+                &key.packed_indices,
+                self.padded_dim,
+            );
 
             let score = if let (Some(proj_q), Some(proj), Some(bits), Some(norm)) = (
                 &projected_query,
@@ -283,10 +296,7 @@ mod tests {
         let s1 = engine.attention_score(&q, &c_similar, &mut rot_q_buf);
         let s2 = engine.attention_score(&q, &c_opposite, &mut rot_q_buf);
 
-        assert!(
-            s1 > s2,
-            "similar key should score higher: {s1} vs {s2}"
-        );
+        assert!(s1 > s2, "similar key should score higher: {s1} vs {s2}");
     }
 
     #[test]

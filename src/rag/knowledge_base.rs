@@ -19,15 +19,15 @@
 //! let kb = KnowledgeBase::create(KnowledgeBaseConfig {
 //!     name: "my-kb".into(),
 //!     description: Some("My knowledge base".into()),
-//!     chunking: ChunkingStrategy::FixedSize { 
-//!         max_tokens: 300, 
-//!         overlap_percentage: 20 
+//!     chunking: ChunkingStrategy::FixedSize {
+//!         max_tokens: 300,
+//!         overlap_percentage: 20
 //!     },
 //!     ..Default::default()
 //! }).await?;
 //!
 //! // Ingest data
-//! kb.ingest(DataSource::Directory { 
+//! kb.ingest(DataSource::Directory {
 //!     path: "./docs".into(),
 //!     pattern: Some("**/*.md".into()),
 //! }).await?;
@@ -223,9 +223,7 @@ pub enum RerankingMethod {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum DataSource {
     /// Single file
-    File {
-        path: PathBuf,
-    },
+    File { path: PathBuf },
 
     /// Directory of files
     Directory {
@@ -381,18 +379,30 @@ pub struct RetrieveAndGenerateResponse {
 pub fn rerank(mut chunks: Vec<RetrievedChunk>, config: &RerankingConfig) -> Vec<RetrievedChunk> {
     match &config.method {
         RerankingMethod::ScoreBased => {
-            chunks.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+            chunks.sort_by(|a, b| {
+                b.score
+                    .partial_cmp(&a.score)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
         }
         RerankingMethod::RRF { k: _ } => {
             // RRF scoring already happened at the store level; just sort by score descending.
-            chunks.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+            chunks.sort_by(|a, b| {
+                b.score
+                    .partial_cmp(&a.score)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
         }
         RerankingMethod::CrossEncoder { model_path } => {
             tracing::warn!(
                 "CrossEncoder reranking with model '{}' is not yet implemented; falling back to score-based sort",
                 model_path
             );
-            chunks.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+            chunks.sort_by(|a, b| {
+                b.score
+                    .partial_cmp(&a.score)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
         }
     }
     chunks
@@ -483,10 +493,9 @@ impl KnowledgeBase {
                     .await?;
             }
             DataSource::Url { url, depth: _ } => {
-                result.failures.insert(
-                    url,
-                    "URL ingestion not yet implemented".into(),
-                );
+                result
+                    .failures
+                    .insert(url, "URL ingestion not yet implemented".into());
             }
             DataSource::ObjectStorage {
                 bucket,
@@ -614,7 +623,7 @@ impl KnowledgeBase {
     /// Get statistics about the knowledge base
     pub async fn stats(&self) -> RagResult<KnowledgeBaseStats> {
         let document_count = self.store.count().await? as usize;
-        
+
         Ok(KnowledgeBaseStats {
             name: self.config.name.clone(),
             document_count,

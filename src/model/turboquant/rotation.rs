@@ -47,7 +47,11 @@ impl HadamardRotation {
             .map(|_| if rng.r#gen::<bool>() { 1.0 } else { -1.0 })
             .collect();
 
-        Self { signs, dim, padded_dim }
+        Self {
+            signs,
+            dim,
+            padded_dim,
+        }
     }
 
     /// Forward rotation: out = (1/sqrt(d_pad)) * H * D * pad(x)
@@ -146,10 +150,7 @@ mod tests {
         rot.rotate(&x, &mut rotated);
         rot.rotate_inverse(&rotated, &mut recovered);
         for (a, b) in x.iter().zip(recovered.iter()) {
-            assert!(
-                (a - b).abs() < 1e-4,
-                "roundtrip failed: {a} vs {b}"
-            );
+            assert!((a - b).abs() < 1e-4, "roundtrip failed: {a} vs {b}");
         }
     }
 
@@ -188,7 +189,10 @@ mod tests {
         let mut out2 = vec![0.0f32; rot2.padded_dim()];
         rot1.rotate(&x, &mut out1);
         rot2.rotate(&x, &mut out2);
-        assert_ne!(out1, out2, "different seeds should produce different rotations");
+        assert_ne!(
+            out1, out2,
+            "different seeds should produce different rotations"
+        );
     }
 
     #[test]

@@ -910,8 +910,15 @@ impl Dx12Context {
 
             let command_list: ID3D12GraphicsCommandList = self
                 .device
-                .CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_COMPUTE, &self.command_allocator, None)
-                .map_err(|e| BackendError::OperationFailed(format!("CreateCommandList failed: {}", e)))?;
+                .CreateCommandList(
+                    0,
+                    D3D12_COMMAND_LIST_TYPE_COMPUTE,
+                    &self.command_allocator,
+                    None,
+                )
+                .map_err(|e| {
+                    BackendError::OperationFailed(format!("CreateCommandList failed: {}", e))
+                })?;
 
             let barrier = Self::transition_barrier(
                 &buf.default_resource,
@@ -937,12 +944,16 @@ impl Dx12Context {
             self.command_queue.ExecuteCommandLists(&cmd_lists);
 
             *fence_val += 1;
-            self.command_queue.Signal(&self.fence, *fence_val).map_err(|e| {
-                BackendError::OperationFailed(format!("Signal fence failed: {}", e))
-            })?;
-            self.fence.SetEventOnCompletion(*fence_val, self.fence_event).map_err(|e| {
-                BackendError::OperationFailed(format!("SetEventOnCompletion failed: {}", e))
-            })?;
+            self.command_queue
+                .Signal(&self.fence, *fence_val)
+                .map_err(|e| {
+                    BackendError::OperationFailed(format!("Signal fence failed: {}", e))
+                })?;
+            self.fence
+                .SetEventOnCompletion(*fence_val, self.fence_event)
+                .map_err(|e| {
+                    BackendError::OperationFailed(format!("SetEventOnCompletion failed: {}", e))
+                })?;
             WaitForSingleObject(self.fence_event, INFINITE);
         }
 
@@ -964,8 +975,15 @@ impl Dx12Context {
 
             let command_list: ID3D12GraphicsCommandList = self
                 .device
-                .CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_COMPUTE, &self.command_allocator, None)
-                .map_err(|e| BackendError::OperationFailed(format!("CreateCommandList failed: {}", e)))?;
+                .CreateCommandList(
+                    0,
+                    D3D12_COMMAND_LIST_TYPE_COMPUTE,
+                    &self.command_allocator,
+                    None,
+                )
+                .map_err(|e| {
+                    BackendError::OperationFailed(format!("CreateCommandList failed: {}", e))
+                })?;
 
             let barrier_src = Self::transition_barrier(
                 &src.default_resource,
@@ -979,7 +997,13 @@ impl Dx12Context {
             );
             command_list.ResourceBarrier(&[barrier_src, barrier_dst]);
 
-            command_list.CopyBufferRegion(&dst.default_resource, 0, &src.default_resource, 0, size_bytes);
+            command_list.CopyBufferRegion(
+                &dst.default_resource,
+                0,
+                &src.default_resource,
+                0,
+                size_bytes,
+            );
 
             let barrier_src2 = Self::transition_barrier(
                 &src.default_resource,
@@ -1001,12 +1025,16 @@ impl Dx12Context {
             self.command_queue.ExecuteCommandLists(&cmd_lists);
 
             *fence_val += 1;
-            self.command_queue.Signal(&self.fence, *fence_val).map_err(|e| {
-                BackendError::OperationFailed(format!("Signal fence failed: {}", e))
-            })?;
-            self.fence.SetEventOnCompletion(*fence_val, self.fence_event).map_err(|e| {
-                BackendError::OperationFailed(format!("SetEventOnCompletion failed: {}", e))
-            })?;
+            self.command_queue
+                .Signal(&self.fence, *fence_val)
+                .map_err(|e| {
+                    BackendError::OperationFailed(format!("Signal fence failed: {}", e))
+                })?;
+            self.fence
+                .SetEventOnCompletion(*fence_val, self.fence_event)
+                .map_err(|e| {
+                    BackendError::OperationFailed(format!("SetEventOnCompletion failed: {}", e))
+                })?;
             WaitForSingleObject(self.fence_event, INFINITE);
         }
 
@@ -1031,8 +1059,15 @@ impl Dx12Context {
 
             let command_list: ID3D12GraphicsCommandList = self
                 .device
-                .CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_COMPUTE, &self.command_allocator, None)
-                .map_err(|e| BackendError::OperationFailed(format!("CreateCommandList failed: {}", e)))?;
+                .CreateCommandList(
+                    0,
+                    D3D12_COMMAND_LIST_TYPE_COMPUTE,
+                    &self.command_allocator,
+                    None,
+                )
+                .map_err(|e| {
+                    BackendError::OperationFailed(format!("CreateCommandList failed: {}", e))
+                })?;
 
             let barrier = Self::transition_barrier(
                 &buf.default_resource,
@@ -1058,12 +1093,16 @@ impl Dx12Context {
             self.command_queue.ExecuteCommandLists(&cmd_lists);
 
             *fence_val += 1;
-            self.command_queue.Signal(&self.fence, *fence_val).map_err(|e| {
-                BackendError::OperationFailed(format!("Signal fence failed: {}", e))
-            })?;
-            self.fence.SetEventOnCompletion(*fence_val, self.fence_event).map_err(|e| {
-                BackendError::OperationFailed(format!("SetEventOnCompletion failed: {}", e))
-            })?;
+            self.command_queue
+                .Signal(&self.fence, *fence_val)
+                .map_err(|e| {
+                    BackendError::OperationFailed(format!("Signal fence failed: {}", e))
+                })?;
+            self.fence
+                .SetEventOnCompletion(*fence_val, self.fence_event)
+                .map_err(|e| {
+                    BackendError::OperationFailed(format!("SetEventOnCompletion failed: {}", e))
+                })?;
             WaitForSingleObject(self.fence_event, INFINITE);
 
             let mut mapped_ptr = std::ptr::null_mut();

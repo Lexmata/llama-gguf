@@ -6,7 +6,9 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::model::layers::{Attention, FeedForward, FfnLayer, Linear, NormLayer, RMSNorm, TransformerLayer};
+use crate::model::layers::{
+    Attention, FeedForward, FfnLayer, Linear, NormLayer, RMSNorm, TransformerLayer,
+};
 use crate::model::{Architecture, LlamaModel, ModelConfig, RopeType};
 use crate::tensor::{DType, Tensor};
 

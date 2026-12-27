@@ -1893,9 +1893,7 @@ impl CudaKernels {
             layer_norm_fused: device
                 .get_func("llama_kernels", "layer_norm_fused")
                 .ok_or_else(|| {
-                    BackendError::InitializationFailed(
-                        "Kernel 'layer_norm_fused' not found".into(),
-                    )
+                    BackendError::InitializationFailed("Kernel 'layer_norm_fused' not found".into())
                 })?,
             gelu_inplace: device
                 .get_func("llama_kernels", "gelu_inplace")
@@ -1967,23 +1965,17 @@ impl CudaKernels {
             attention_full: device
                 .get_func("llama_kernels", "attention_full")
                 .ok_or_else(|| {
-                    BackendError::InitializationFailed(
-                        "Kernel 'attention_full' not found".into(),
-                    )
+                    BackendError::InitializationFailed("Kernel 'attention_full' not found".into())
                 })?,
             qk_norm_per_head: device
                 .get_func("llama_kernels", "qk_norm_per_head")
                 .ok_or_else(|| {
-                    BackendError::InitializationFailed(
-                        "Kernel 'qk_norm_per_head' not found".into(),
-                    )
+                    BackendError::InitializationFailed("Kernel 'qk_norm_per_head' not found".into())
                 })?,
             partial_rope: device
                 .get_func("llama_kernels", "partial_rope")
                 .ok_or_else(|| {
-                    BackendError::InitializationFailed(
-                        "Kernel 'partial_rope' not found".into(),
-                    )
+                    BackendError::InitializationFailed("Kernel 'partial_rope' not found".into())
                 })?,
             attention_gate_sigmoid: device
                 .get_func("llama_kernels", "attention_gate_sigmoid")
@@ -1995,58 +1987,38 @@ impl CudaKernels {
             split_q_gate: device
                 .get_func("llama_kernels", "split_q_gate")
                 .ok_or_else(|| {
-                    BackendError::InitializationFailed(
-                        "Kernel 'split_q_gate' not found".into(),
-                    )
+                    BackendError::InitializationFailed("Kernel 'split_q_gate' not found".into())
                 })?,
             f32_to_f16: device
                 .get_func("llama_kernels", "f32_to_f16")
                 .ok_or_else(|| {
-                    BackendError::InitializationFailed(
-                        "Kernel 'f32_to_f16' not found".into(),
-                    )
+                    BackendError::InitializationFailed("Kernel 'f32_to_f16' not found".into())
                 })?,
             f16_to_f32: device
                 .get_func("llama_kernels", "f16_to_f32")
                 .ok_or_else(|| {
-                    BackendError::InitializationFailed(
-                        "Kernel 'f16_to_f32' not found".into(),
-                    )
+                    BackendError::InitializationFailed("Kernel 'f16_to_f32' not found".into())
                 })?,
             vec_mat_f16: device
                 .get_func("llama_kernels", "vec_mat_f16")
                 .ok_or_else(|| {
-                    BackendError::InitializationFailed(
-                        "Kernel 'vec_mat_f16' not found".into(),
-                    )
+                    BackendError::InitializationFailed("Kernel 'vec_mat_f16' not found".into())
                 })?,
-            add_f16: device
-                .get_func("llama_kernels", "add_f16")
-                .ok_or_else(|| {
-                    BackendError::InitializationFailed(
-                        "Kernel 'add_f16' not found".into(),
-                    )
-                })?,
+            add_f16: device.get_func("llama_kernels", "add_f16").ok_or_else(|| {
+                BackendError::InitializationFailed("Kernel 'add_f16' not found".into())
+            })?,
             silu_f16: device
                 .get_func("llama_kernels", "silu_f16")
                 .ok_or_else(|| {
-                    BackendError::InitializationFailed(
-                        "Kernel 'silu_f16' not found".into(),
-                    )
+                    BackendError::InitializationFailed("Kernel 'silu_f16' not found".into())
                 })?,
-            mul_f16: device
-                .get_func("llama_kernels", "mul_f16")
-                .ok_or_else(|| {
-                    BackendError::InitializationFailed(
-                        "Kernel 'mul_f16' not found".into(),
-                    )
-                })?,
+            mul_f16: device.get_func("llama_kernels", "mul_f16").ok_or_else(|| {
+                BackendError::InitializationFailed("Kernel 'mul_f16' not found".into())
+            })?,
             rms_norm_f16: device
                 .get_func("llama_kernels", "rms_norm_f16")
                 .ok_or_else(|| {
-                    BackendError::InitializationFailed(
-                        "Kernel 'rms_norm_f16' not found".into(),
-                    )
+                    BackendError::InitializationFailed("Kernel 'rms_norm_f16' not found".into())
                 })?,
             flash_attention_cached: device
                 .get_func("llama_kernels", "flash_attention_cached")
@@ -2065,9 +2037,7 @@ impl CudaKernels {
             rope_batch: device
                 .get_func("llama_kernels", "rope_batch")
                 .ok_or_else(|| {
-                    BackendError::InitializationFailed(
-                        "Kernel 'rope_batch' not found".into(),
-                    )
+                    BackendError::InitializationFailed("Kernel 'rope_batch' not found".into())
                 })?,
             update_kv_cache_batch: device
                 .get_func("llama_kernels", "update_kv_cache_batch")
@@ -2079,9 +2049,7 @@ impl CudaKernels {
             batched_linear: device
                 .get_func("llama_kernels", "batched_linear")
                 .ok_or_else(|| {
-                    BackendError::InitializationFailed(
-                        "Kernel 'batched_linear' not found".into(),
-                    )
+                    BackendError::InitializationFailed("Kernel 'batched_linear' not found".into())
                 })?,
             update_kv_cache: device
                 .get_func("llama_kernels", "update_kv_cache")
@@ -2098,9 +2066,7 @@ impl CudaKernels {
             scaled_add_f32: device
                 .get_func("llama_kernels", "scaled_add_f32")
                 .ok_or_else(|| {
-                    BackendError::InitializationFailed(
-                        "Kernel 'scaled_add_f32' not found".into(),
-                    )
+                    BackendError::InitializationFailed("Kernel 'scaled_add_f32' not found".into())
                 })?,
             deltanet_conv1d_silu: device
                 .get_func("llama_kernels", "deltanet_conv1d_silu")

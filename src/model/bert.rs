@@ -38,11 +38,7 @@ pub struct BertLayer {
 
 impl BertLayer {
     /// Bidirectional self-attention forward pass (no causal mask)
-    pub fn forward(
-        &self,
-        hiddens: &[Tensor],
-        backend: &dyn Backend,
-    ) -> ModelResult<Vec<Tensor>> {
+    pub fn forward(&self, hiddens: &[Tensor], backend: &dyn Backend) -> ModelResult<Vec<Tensor>> {
         let seq_len = hiddens.len();
         let hidden_size = hiddens[0].shape()[0];
 

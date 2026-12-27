@@ -10,18 +10,15 @@ use tokio::sync::Mutex;
 use tonic::{Request, Response, Status, Streaming};
 
 use crate::backend::Backend;
-use crate::model::{
-    KVCache, ModelConfig, RopeConfig, RopeScalingType, RopeType,
-};
 use crate::model::layers::{
     Attention, AttentionLayer, FeedForward, FfnLayer, Linear, NormLayer, RMSNorm, TransformerLayer,
 };
+use crate::model::{KVCache, ModelConfig, RopeConfig, RopeScalingType, RopeType};
 use crate::tensor::Tensor;
 
 use super::proto::shard_service_server::{ShardService, ShardServiceServer};
 use super::proto::{
-    AllReduceRequest, AllReduceResponse,
-    CapabilitiesRequest, CapabilitiesResponse,
+    AllReduceRequest, AllReduceResponse, CapabilitiesRequest, CapabilitiesResponse,
     ConfigureRequest, ConfigureResponse, ForwardRequest, ForwardResponse, HealthRequest,
     HealthResponse, LayerData, LoadResponse, ResetRequest, ResetResponse,
 };
@@ -140,7 +137,10 @@ impl ShardServer {
     }
 
     /// Start the shard server on the given address.
-    pub async fn serve(self, addr: impl Into<std::net::SocketAddr>) -> Result<(), tonic::transport::Error> {
+    pub async fn serve(
+        self,
+        addr: impl Into<std::net::SocketAddr>,
+    ) -> Result<(), tonic::transport::Error> {
         let addr = addr.into();
         tracing::info!("Shard '{}' listening on {}", self.name, addr);
 
@@ -273,7 +273,10 @@ impl ShardService for ShardServer {
         let backend: Arc<dyn Backend> = if self.use_gpu && req.use_gpu {
             select_shard_gpu_backend()
         } else {
-            tracing::info!("Shard '{}' using CPU backend (GPU not requested)", self.name);
+            tracing::info!(
+                "Shard '{}' using CPU backend (GPU not requested)",
+                self.name
+            );
             Arc::new(crate::backend::cpu::CpuBackend::new())
         };
 
@@ -327,23 +330,22 @@ impl ShardService for ShardServer {
             // Deserialize all tensors for this layer
             let mut tensors = std::collections::HashMap::new();
             for named in &layer_data.tensors {
-                let tensor = tensor_from_proto(
-                    named.tensor.as_ref().ok_or_else(|| {
-                        Status::invalid_argument(format!(
-                            "layer {} tensor '{}' has no data",
-                            layer_idx, named.name
-                        ))
-                    })?,
-                )
+                let tensor = tensor_from_proto(named.tensor.as_ref().ok_or_else(|| {
+                    Status::invalid_argument(format!(
+                        "layer {} tensor '{}' has no data",
+                        layer_idx, named.name
+                    ))
+                })?)
                 .map_err(|e| Status::internal(format!("tensor deserialization failed: {}", e)))?;
 
                 tensors.insert(named.name.clone(), tensor);
             }
 
             // Build the transformer layer from tensors
-            let config = state.model_config.as_ref().ok_or_else(|| {
-                Status::internal("model config not available")
-            })?;
+            let config = state
+                .model_config
+                .as_ref()
+                .ok_or_else(|| Status::internal("model config not available"))?;
             let layer = build_layer_from_tensors(layer_idx, &tensors, config)?;
             state.layers.push(layer);
             layers_loaded += 1;
@@ -386,13 +388,14 @@ impl ShardService for ShardServer {
             return Err(Status::failed_precondition("no layers loaded"));
         }
 
-        let config = state.model_config.as_ref().ok_or_else(|| {
-            Status::failed_precondition("shard not configured")
-        })?;
+        let config = state
+            .model_config
+            .as_ref()
+            .ok_or_else(|| Status::failed_precondition("shard not configured"))?;
 
-        let hidden_proto = req.hidden_state.ok_or_else(|| {
-            Status::invalid_argument("missing hidden_state")
-        })?;
+        let hidden_proto = req
+            .hidden_state
+            .ok_or_else(|| Status::invalid_argument("missing hidden_state"))?;
         let mut hidden = tensor_from_proto(&hidden_proto)
             .map_err(|e| Status::internal(format!("failed to deserialize hidden state: {}", e)))?;
 
@@ -407,9 +410,9 @@ impl ShardService for ShardServer {
             ..
         } = *state;
 
-        let kv_cache = kv_cache.as_mut().ok_or_else(|| {
-            Status::internal("KV cache not initialized")
-        })?;
+        let kv_cache = kv_cache
+            .as_mut()
+            .ok_or_else(|| Status::internal("KV cache not initialized"))?;
 
         for (local_idx, layer) in layers.iter().enumerate() {
             hidden = layer
@@ -525,9 +528,9 @@ impl ShardService for ShardServer {
     ) -> Result<Response<AllReduceResponse>, Status> {
         let req = request.into_inner();
 
-        let tensor_proto = req.tensor.ok_or_else(|| {
-            Status::invalid_argument("missing tensor in AllReduceRequest")
-        })?;
+        let tensor_proto = req
+            .tensor
+            .ok_or_else(|| Status::invalid_argument("missing tensor in AllReduceRequest"))?;
 
         let tensor = tensor_from_proto(&tensor_proto)
             .map_err(|e| Status::internal(format!("tensor deserialization failed: {}", e)))?;
