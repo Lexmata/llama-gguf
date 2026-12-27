@@ -128,14 +128,14 @@ impl RecursiveCharacterSplitter {
             return vec![];
         }
 
-        let sep = separators
-            .first()
-            .map(|s| s.as_str())
-            .unwrap_or("");
+        let sep = separators.first().map(|s| s.as_str()).unwrap_or("");
 
         let (sub_strings, next_seps) = if sep.is_empty() {
             // Character-level split
-            (text.chars().map(|c| c.to_string()).collect::<Vec<_>>(), vec![])
+            (
+                text.chars().map(|c| c.to_string()).collect::<Vec<_>>(),
+                vec![],
+            )
         } else {
             let parts: Vec<String> = text.split(sep).map(|s| s.to_string()).collect();
             let next_seps = if separators.len() > 1 {
@@ -176,8 +176,7 @@ impl RecursiveCharacterSplitter {
             } else {
                 if !current_chunk.is_empty() {
                     if !next_seps.is_empty() {
-                        let mut recursive_chunks =
-                            self.split_recursive(&current_chunk, &next_seps);
+                        let mut recursive_chunks = self.split_recursive(&current_chunk, &next_seps);
                         if recursive_chunks.len() > 1 {
                             let last = recursive_chunks.pop().unwrap_or_default();
                             chunks.extend(recursive_chunks);
@@ -309,14 +308,13 @@ impl Chunker for MarkdownSplitter {
 
             if let Some(header) = parse_markdown_header(line) {
                 if !current_content.trim().is_empty() {
-                    let content = if self.include_header_in_chunks
-                        && !current_header_hierarchy.is_empty()
-                    {
-                        let prefix = current_header_hierarchy.join(" > ");
-                        format!("{}\n\n{}", prefix, current_content.trim())
-                    } else {
-                        current_content.trim().to_string()
-                    };
+                    let content =
+                        if self.include_header_in_chunks && !current_header_hierarchy.is_empty() {
+                            let prefix = current_header_hierarchy.join(" > ");
+                            format!("{}\n\n{}", prefix, current_content.trim())
+                        } else {
+                            current_content.trim().to_string()
+                        };
 
                     if content.len() > self.max_chunk_size {
                         let fallback = RecursiveCharacterSplitter::new(
@@ -385,10 +383,8 @@ impl Chunker for MarkdownSplitter {
             };
 
             if content.len() > self.max_chunk_size {
-                let fallback = RecursiveCharacterSplitter::new(
-                    self.max_chunk_size,
-                    self.chunk_overlap,
-                );
+                let fallback =
+                    RecursiveCharacterSplitter::new(self.max_chunk_size, self.chunk_overlap);
                 let sub_chunks = fallback.chunk(&content);
                 for (j, sub) in sub_chunks.into_iter().enumerate() {
                     chunks.push(ChunkWithMetadata {
@@ -626,7 +622,11 @@ impl Chunker for SentenceSplitter {
                         .take(self.overlap_sentences)
                         .cloned()
                         .collect();
-                    current = overlap_sents.into_iter().rev().collect::<Vec<_>>().join(" ");
+                    current = overlap_sents
+                        .into_iter()
+                        .rev()
+                        .collect::<Vec<_>>()
+                        .join(" ");
                 }
             }
         }
@@ -695,7 +695,10 @@ impl ParagraphSplitter {
 
 impl Chunker for ParagraphSplitter {
     fn chunk(&self, text: &str) -> Vec<String> {
-        let paragraphs: Vec<&str> = text.split("\n\n").filter(|p| !p.trim().is_empty()).collect();
+        let paragraphs: Vec<&str> = text
+            .split("\n\n")
+            .filter(|p| !p.trim().is_empty())
+            .collect();
 
         if paragraphs.is_empty() {
             return if text.trim().is_empty() {
@@ -812,7 +815,14 @@ mod tests {
             .iter()
             .find(|c| c.metadata.section_header.is_some())
             .unwrap();
-        assert!(with_header.metadata.section_header.as_ref().unwrap().contains("Main"));
+        assert!(
+            with_header
+                .metadata
+                .section_header
+                .as_ref()
+                .unwrap()
+                .contains("Main")
+        );
     }
 
     #[test]
@@ -826,8 +836,7 @@ mod tests {
 
     #[test]
     fn test_sliding_window_word_boundaries() {
-        let splitter =
-            SlidingWindowSplitter::new(25, 5).with_word_boundaries(true);
+        let splitter = SlidingWindowSplitter::new(25, 5).with_word_boundaries(true);
         let text = "hello world foo bar baz qux";
         let chunks = splitter.split(text);
         for chunk in &chunks {

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::sync::{watch, Mutex};
+use tokio::sync::{Mutex, watch};
 use tonic::transport::Channel;
 
 use super::proto::shard_service_client::ShardServiceClient;
@@ -109,10 +109,7 @@ impl HealthMonitor {
     }
 
     /// Start monitoring the given shards. Returns a JoinHandle for the background task.
-    pub fn start(
-        &mut self,
-        shards: Vec<(String, String)>,
-    ) -> tokio::task::JoinHandle<()> {
+    pub fn start(&mut self, shards: Vec<(String, String)>) -> tokio::task::JoinHandle<()> {
         let config = self.config.clone();
         let shard_states = Arc::clone(&self.shard_states);
         let on_failure = self.on_failure.clone();
@@ -234,8 +231,8 @@ impl HealthMonitor {
             .filter(|s| s.status == ShardStatus::Failed)
             .map(|s| s.name.clone())
             .collect();
-        let all_healthy = failed_shards.is_empty()
-            && shards.iter().all(|s| s.status == ShardStatus::Healthy);
+        let all_healthy =
+            failed_shards.is_empty() && shards.iter().all(|s| s.status == ShardStatus::Healthy);
         ClusterHealth {
             shards,
             all_healthy,
@@ -345,12 +342,9 @@ impl RecoveryManager {
     ) -> DistributedResult<ShardServiceClient<Channel>> {
         let mut client = self.recover_connection(address).await?;
 
-        client
-            .configure(configure_request)
-            .await
-            .map_err(|e| {
-                DistributedError::Shard(format!("failed to configure shard during recovery: {}", e))
-            })?;
+        client.configure(configure_request).await.map_err(|e| {
+            DistributedError::Shard(format!("failed to configure shard during recovery: {}", e))
+        })?;
 
         let stream = futures::stream::iter(layer_data);
         client.load_layers(stream).await.map_err(|e| {

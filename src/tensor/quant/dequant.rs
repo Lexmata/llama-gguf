@@ -645,7 +645,7 @@ pub fn quantize_q3_k(input: &[f32; 256]) -> BlockQ3K {
     let mut qs = [0u8; 64];
     let mut hmask = [0u8; 32];
 
-    for i in 0..16 {
+    for (i, scale_signed) in scales_signed.iter_mut().enumerate() {
         let offset = i * 16;
         let group = &input[offset..offset + 16];
 
@@ -656,13 +656,12 @@ pub fn quantize_q3_k(input: &[f32; 256]) -> BlockQ3K {
         let scale_f = if gmax > 1e-10 { gmax / 3.0 / d } else { 0.0 };
         let sc = (scale_f.clamp(-32.0, 31.0).round() as i32 + 32) as u8 & 0x3F;
         let sc_signed = (sc as i8).wrapping_sub(32);
-        scales_signed[i] = sc_signed;
+        *scale_signed = sc_signed;
 
         let scale = d * sc_signed as f32;
         let id_scale = if scale != 0.0 { 1.0 / scale } else { 0.0 };
 
-        for j in 0..16 {
-            let v = group[j];
+        for (j, &v) in group.iter().enumerate() {
             let q = (v * id_scale).round().clamp(-4.0, 3.0) as i32 + 4;
             let q = q.clamp(0, 7) as u8;
 
@@ -761,9 +760,7 @@ pub fn quantize_q4_k(input: &[f32; 256]) -> BlockQ4K {
         let scale = scale.max(if group_ranges[is] > 0.0 { 1 } else { 0 });
 
         let min_val = if dmin > 0.0 {
-            ((-group_mins[is]).max(0.0) / dmin)
-                .round()
-                .clamp(0.0, 63.0) as u8
+            ((-group_mins[is]).max(0.0) / dmin).round().clamp(0.0, 63.0) as u8
         } else {
             0
         };
@@ -793,8 +790,7 @@ pub fn quantize_q4_k(input: &[f32; 256]) -> BlockQ4K {
     for j in 0..4 {
         scales_bytes[j] = (scales[j] & 0x3F) | ((scales[j + 4] & 0x03) << 6);
         scales_bytes[j + 4] = (mins[j] & 0x3F) | ((mins[j + 4] & 0x03) << 6);
-        scales_bytes[j + 8] =
-            ((scales[j + 4] >> 2) & 0x0F) | (((mins[j + 4] >> 2) & 0x0F) << 4);
+        scales_bytes[j + 8] = ((scales[j + 4] >> 2) & 0x0F) | (((mins[j + 4] >> 2) & 0x0F) << 4);
     }
 
     BlockQ4K {
@@ -861,9 +857,7 @@ pub fn quantize_q5_k(input: &[f32; 256]) -> BlockQ5K {
         let scale = scale.max(if group_ranges[is] > 0.0 { 1 } else { 0 });
 
         let min_val = if dmin > 0.0 {
-            ((-group_mins[is]).max(0.0) / dmin)
-                .round()
-                .clamp(0.0, 63.0) as u8
+            ((-group_mins[is]).max(0.0) / dmin).round().clamp(0.0, 63.0) as u8
         } else {
             0
         };
@@ -903,8 +897,7 @@ pub fn quantize_q5_k(input: &[f32; 256]) -> BlockQ5K {
     for j in 0..4 {
         scales_bytes[j] = (scales[j] & 0x3F) | ((scales[j + 4] & 0x03) << 6);
         scales_bytes[j + 4] = (mins[j] & 0x3F) | ((mins[j + 4] & 0x03) << 6);
-        scales_bytes[j + 8] =
-            ((scales[j + 4] >> 2) & 0x0F) | (((mins[j + 4] >> 2) & 0x0F) << 4);
+        scales_bytes[j + 8] = ((scales[j + 4] >> 2) & 0x0F) | (((mins[j + 4] >> 2) & 0x0F) << 4);
     }
 
     BlockQ5K {
@@ -962,22 +955,10 @@ pub fn quantize_q6_k(input: &[f32; 256]) -> BlockQ6K {
             let id3 = if scale3 != 0.0 { 1.0 / scale3 } else { 0.0 };
             let id4 = if scale4 != 0.0 { 1.0 / scale4 } else { 0.0 };
 
-            let q1 = (input[out_base + l] * id1)
-                .round()
-                .clamp(-32.0, 31.0) as i32
-                + 32;
-            let q2 = (input[out_base + l + 32] * id2)
-                .round()
-                .clamp(-32.0, 31.0) as i32
-                + 32;
-            let q3 = (input[out_base + l + 64] * id3)
-                .round()
-                .clamp(-32.0, 31.0) as i32
-                + 32;
-            let q4 = (input[out_base + l + 96] * id4)
-                .round()
-                .clamp(-32.0, 31.0) as i32
-                + 32;
+            let q1 = (input[out_base + l] * id1).round().clamp(-32.0, 31.0) as i32 + 32;
+            let q2 = (input[out_base + l + 32] * id2).round().clamp(-32.0, 31.0) as i32 + 32;
+            let q3 = (input[out_base + l + 64] * id3).round().clamp(-32.0, 31.0) as i32 + 32;
+            let q4 = (input[out_base + l + 96] * id4).round().clamp(-32.0, 31.0) as i32 + 32;
 
             let q1 = q1.clamp(0, 63) as u8;
             let q2 = q2.clamp(0, 63) as u8;
@@ -1193,11 +1174,7 @@ mod tests {
             .sum::<f32>()
             / 256.0;
         let rmse = mse.sqrt();
-        assert!(
-            rmse < 6.0,
-            "Q2_K roundtrip RMSE too large: {}",
-            rmse
-        );
+        assert!(rmse < 6.0, "Q2_K roundtrip RMSE too large: {}", rmse);
     }
 
     #[test]
@@ -1215,11 +1192,7 @@ mod tests {
             .sum::<f32>()
             / 256.0;
         let rmse = mse.sqrt();
-        assert!(
-            rmse < 2.5,
-            "Q3_K roundtrip RMSE too large: {}",
-            rmse
-        );
+        assert!(rmse < 2.5, "Q3_K roundtrip RMSE too large: {}", rmse);
     }
 
     #[test]
@@ -1237,11 +1210,7 @@ mod tests {
             .sum::<f32>()
             / 256.0;
         let rmse = mse.sqrt();
-        assert!(
-            rmse < 4.5,
-            "Q4_K roundtrip RMSE too large: {}",
-            rmse
-        );
+        assert!(rmse < 4.5, "Q4_K roundtrip RMSE too large: {}", rmse);
     }
 
     #[test]
@@ -1259,11 +1228,7 @@ mod tests {
             .sum::<f32>()
             / 256.0;
         let rmse = mse.sqrt();
-        assert!(
-            rmse < 4.5,
-            "Q5_K roundtrip RMSE too large: {}",
-            rmse
-        );
+        assert!(rmse < 4.5, "Q5_K roundtrip RMSE too large: {}", rmse);
     }
 
     #[test]

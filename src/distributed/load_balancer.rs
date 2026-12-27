@@ -165,29 +165,30 @@ impl LoadBalancer {
         let per_layer: Vec<(String, u64, usize)> = self
             .metrics
             .iter()
-            .map(|(name, m)| {
-                (
-                    name.clone(),
-                    m.avg_latency_per_layer_us(),
-                    m.layer_count,
-                )
-            })
+            .map(|(name, m)| (name.clone(), m.avg_latency_per_layer_us(), m.layer_count))
             .collect();
 
         let total_layers: usize = per_layer.iter().map(|(_, _, lc)| lc).sum();
 
         // Find min/max per-layer latency (excluding zero to avoid div by zero)
-        let non_zero: Vec<_> = per_layer
-            .iter()
-            .filter(|(_, lat, _)| *lat > 0)
-            .collect();
+        let non_zero: Vec<_> = per_layer.iter().filter(|(_, lat, _)| *lat > 0).collect();
 
         if non_zero.is_empty() {
             return RebalanceDecision::Balanced;
         }
 
-        let min_per_layer = non_zero.iter().map(|(_, lat, _)| lat).min().copied().unwrap_or(0);
-        let max_per_layer = non_zero.iter().map(|(_, lat, _)| lat).max().copied().unwrap_or(0);
+        let min_per_layer = non_zero
+            .iter()
+            .map(|(_, lat, _)| lat)
+            .min()
+            .copied()
+            .unwrap_or(0);
+        let max_per_layer = non_zero
+            .iter()
+            .map(|(_, lat, _)| lat)
+            .max()
+            .copied()
+            .unwrap_or(0);
 
         if min_per_layer == 0 {
             return RebalanceDecision::Balanced;
@@ -199,10 +200,7 @@ impl LoadBalancer {
         }
 
         // Suggested: total_layers * (1/shard_latency) / sum(1/latency) per shard
-        let inv_sum: f64 = non_zero
-            .iter()
-            .map(|(_, lat, _)| 1.0 / (*lat as f64))
-            .sum();
+        let inv_sum: f64 = non_zero.iter().map(|(_, lat, _)| 1.0 / (*lat as f64)).sum();
 
         let current_assignments: Vec<(String, usize)> = per_layer
             .iter()
@@ -330,10 +328,7 @@ mod tests {
             imbalance_threshold: 2.0,
             eval_interval_secs: 0,
         });
-        lb.register_shards(&[
-            ("a".into(), 8),
-            ("b".into(), 8),
-        ]);
+        lb.register_shards(&[("a".into(), 8), ("b".into(), 8)]);
         for _ in 0..20 {
             lb.record("a", 800);
             lb.record("b", 900);
@@ -352,12 +347,9 @@ mod tests {
             imbalance_threshold: 2.0,
             eval_interval_secs: 0,
         });
-        lb.register_shards(&[
-            ("fast".into(), 8),
-            ("slow".into(), 8),
-        ]);
+        lb.register_shards(&[("fast".into(), 8), ("slow".into(), 8)]);
         for _ in 0..20 {
-            lb.record("fast", 80);   // 10 us per layer
+            lb.record("fast", 80); // 10 us per layer
             lb.record("slow", 8000); // 1000 us per layer - 100x slower
         }
 
@@ -374,10 +366,7 @@ mod tests {
             imbalance_threshold: 2.0,
             eval_interval_secs: 0,
         });
-        lb.register_shards(&[
-            ("a".into(), 8),
-            ("b".into(), 8),
-        ]);
+        lb.register_shards(&[("a".into(), 8), ("b".into(), 8)]);
         for _ in 0..10 {
             lb.record("a", 800);
             lb.record("b", 8000);
@@ -396,12 +385,9 @@ mod tests {
             imbalance_threshold: 2.0,
             eval_interval_secs: 0,
         });
-        lb.register_shards(&[
-            ("fast".into(), 8),
-            ("slow".into(), 8),
-        ]);
+        lb.register_shards(&[("fast".into(), 8), ("slow".into(), 8)]);
         for _ in 0..100 {
-            lb.record("fast", 80);   // 10 us per layer
+            lb.record("fast", 80); // 10 us per layer
             lb.record("slow", 800); // 100 us per layer - 10x slower
         }
 

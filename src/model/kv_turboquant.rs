@@ -85,12 +85,7 @@ impl TurboQuantKVCache {
     /// Store one position's K and V vectors for one layer.
     ///
     /// `k_heads` is `[num_kv_heads * key_length]` flat, `v_heads` similarly.
-    pub fn write_kv(
-        &mut self,
-        layer_idx: usize,
-        k_heads: &[f32],
-        v_heads: &[f32],
-    ) {
+    pub fn write_kv(&mut self, layer_idx: usize, k_heads: &[f32], v_heads: &[f32]) {
         let dim = self.head_dim;
         let mut rot_buf = Vec::with_capacity(dim);
         let mut deq_buf = Vec::with_capacity(dim);
@@ -139,7 +134,12 @@ impl TurboQuantKVCache {
 
         let mut rot_q_buf = Vec::with_capacity(padded_dim);
         let mut scores = Vec::with_capacity(kv_len);
-        k_engine.attention_scores(query_head, &cache.k_entries[..kv_len], &mut rot_q_buf, &mut scores);
+        k_engine.attention_scores(
+            query_head,
+            &cache.k_entries[..kv_len],
+            &mut rot_q_buf,
+            &mut scores,
+        );
 
         for s in &mut scores {
             *s *= scale;
@@ -156,7 +156,9 @@ impl TurboQuantKVCache {
                 continue;
             }
             let cv = &cache.v_entries[pos];
-            v_engine.codebook().dequantize_vector(&cv.packed_indices, v_padded_dim, &mut deq_v);
+            v_engine
+                .codebook()
+                .dequantize_vector(&cv.packed_indices, v_padded_dim, &mut deq_v);
 
             let mut original_v = vec![0.0f32; dim];
             v_engine.rotation().rotate_inverse(&deq_v, &mut original_v);

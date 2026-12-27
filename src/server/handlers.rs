@@ -12,15 +12,15 @@ use futures::stream::{self, Stream};
 use tokio::sync::{Mutex, RwLock, Semaphore};
 
 #[cfg(feature = "rag")]
-use std::collections::HashMap;
-#[cfg(feature = "rag")]
 use axum::extract::Path;
+#[cfg(feature = "rag")]
+use std::collections::HashMap;
 
 use crate::engine::ChatTemplate;
 use crate::model::ModelConfig;
 use crate::model::embeddings::{EmbeddingConfig, EmbeddingExtractor};
-use crate::sampling::{Sampler, SamplerConfig};
 use crate::sampling::grammar::{Grammar, GrammarSampler};
+use crate::sampling::{Sampler, SamplerConfig};
 use crate::tokenizer::Tokenizer;
 use crate::{Backend, Model};
 
@@ -107,17 +107,16 @@ impl<'a> Drop for QueueGuard<'a> {
         let active = self.active;
         let promoted = self.promoted;
         // We need to use try_lock since Drop can't be async
-        if let Ok(mut depth) = queue_depth.try_lock() {
-            if *depth > 0 {
-                *depth -= 1;
-            }
+        if let Ok(mut depth) = queue_depth.try_lock()
+            && *depth > 0
+        {
+            *depth -= 1;
         }
-        if promoted {
-            if let Ok(mut act) = active.try_lock() {
-                if *act > 0 {
-                    *act -= 1;
-                }
-            }
+        if promoted
+            && let Ok(mut act) = active.try_lock()
+            && *act > 0
+        {
+            *act -= 1;
         }
     }
 }
@@ -249,8 +248,7 @@ pub async fn embeddings(
                 });
             }
             Err(e) => {
-                let error =
-                    ErrorResponse::new(format!("Embedding failed: {}", e), "server_error");
+                let error = ErrorResponse::new(format!("Embedding failed: {}", e), "server_error");
                 return (StatusCode::INTERNAL_SERVER_ERROR, Json(error)).into_response();
             }
         }
@@ -314,30 +312,18 @@ pub async fn chat_completions(
     .await
     {
         Ok((response_text, prompt_tokens, completion_tokens)) => {
-            let (message, finish_reason) =
-                if has_tools {
-                    match parse_tool_calls(&response_text, forced_function.as_deref()) {
-                        Some(tool_calls) => (
-                            ChatMessage {
-                                role: Role::Assistant,
-                                content: String::new(),
-                                tool_calls: Some(tool_calls),
-                                tool_call_id: None,
-                            },
-                            "tool_calls".to_string(),
-                        ),
-                        None => (
-                            ChatMessage {
-                                role: Role::Assistant,
-                                content: response_text.clone(),
-                                tool_calls: None,
-                                tool_call_id: None,
-                            },
-                            "stop".to_string(),
-                        ),
-                    }
-                } else {
-                    (
+            let (message, finish_reason) = if has_tools {
+                match parse_tool_calls(&response_text, forced_function.as_deref()) {
+                    Some(tool_calls) => (
+                        ChatMessage {
+                            role: Role::Assistant,
+                            content: String::new(),
+                            tool_calls: Some(tool_calls),
+                            tool_call_id: None,
+                        },
+                        "tool_calls".to_string(),
+                    ),
+                    None => (
                         ChatMessage {
                             role: Role::Assistant,
                             content: response_text.clone(),
@@ -345,8 +331,19 @@ pub async fn chat_completions(
                             tool_call_id: None,
                         },
                         "stop".to_string(),
-                    )
-                };
+                    ),
+                }
+            } else {
+                (
+                    ChatMessage {
+                        role: Role::Assistant,
+                        content: response_text.clone(),
+                        tool_calls: None,
+                        tool_call_id: None,
+                    },
+                    "stop".to_string(),
+                )
+            };
 
             if request.stream {
                 let stream = create_chat_stream(
@@ -455,14 +452,12 @@ pub async fn load_model(
     tracing::info!("Hot-swap: loading model from {}", request.model_path);
 
     match reload_model_from_path(&state, &request.model_path).await {
-        Ok((name, ctx_size)) => {
-            Json(LoadModelResponse {
-                status: "loaded".to_string(),
-                model: name,
-                context_size: ctx_size,
-            })
-            .into_response()
-        }
+        Ok((name, ctx_size)) => Json(LoadModelResponse {
+            status: "loaded".to_string(),
+            model: name,
+            context_size: ctx_size,
+        })
+        .into_response(),
         Err(e) => {
             let error = ErrorResponse::new(format!("Model load failed: {}", e), "server_error");
             (StatusCode::INTERNAL_SERVER_ERROR, Json(error)).into_response()
@@ -529,14 +524,14 @@ fn format_chat_messages(
     }
 
     // Inject tool definitions into the system prompt
-    if let Some(tools) = tools {
-        if !tools.is_empty() {
-            let tools_section = format_tools_for_prompt(tools);
-            if system_prompt.is_empty() {
-                system_prompt = tools_section;
-            } else {
-                system_prompt = format!("{}\n\n{}", system_prompt, tools_section);
-            }
+    if let Some(tools) = tools
+        && !tools.is_empty()
+    {
+        let tools_section = format_tools_for_prompt(tools);
+        if system_prompt.is_empty() {
+            system_prompt = tools_section;
+        } else {
+            system_prompt = format!("{}\n\n{}", system_prompt, tools_section);
         }
     }
 
@@ -590,10 +585,10 @@ fn format_tools_for_prompt(tools: &[ToolDefinition]) -> String {
             section.push_str(&format!(": {}", desc));
         }
         section.push('\n');
-        if let Some(ref params) = tool.function.parameters {
-            if let Ok(pretty) = serde_json::to_string_pretty(params) {
-                section.push_str(&format!("  Parameters: {}\n", pretty));
-            }
+        if let Some(ref params) = tool.function.parameters
+            && let Ok(pretty) = serde_json::to_string_pretty(params)
+        {
+            section.push_str(&format!("  Parameters: {}\n", pretty));
         }
     }
 
@@ -647,20 +642,14 @@ fn parse_tool_calls(text: &str, forced_name: Option<&str>) -> Option<Vec<ToolCal
         });
     }
 
-    if calls.is_empty() {
-        None
-    } else {
-        Some(calls)
-    }
+    if calls.is_empty() { None } else { Some(calls) }
 }
 
 /// Extract the first JSON object from text (handles markdown code blocks, etc.)
 fn extract_json_from_text(text: &str) -> Option<String> {
     // Try the whole text first
-    if text.starts_with('{') {
-        if let Ok(_) = serde_json::from_str::<serde_json::Value>(text) {
-            return Some(text.to_string());
-        }
+    if text.starts_with('{') && serde_json::from_str::<serde_json::Value>(text).is_ok() {
+        return Some(text.to_string());
     }
 
     // Look for JSON inside code blocks
@@ -687,12 +676,12 @@ fn extract_json_from_text(text: &str) -> Option<String> {
             }
             '}' => {
                 depth -= 1;
-                if depth == 0 {
-                    if let Some(s) = start_idx {
-                        let candidate = &text[s..=i];
-                        if serde_json::from_str::<serde_json::Value>(candidate).is_ok() {
-                            return Some(candidate.to_string());
-                        }
+                if depth == 0
+                    && let Some(s) = start_idx
+                {
+                    let candidate = &text[s..=i];
+                    if serde_json::from_str::<serde_json::Value>(candidate).is_ok() {
+                        return Some(candidate.to_string());
                     }
                 }
             }
@@ -724,12 +713,7 @@ async fn generate_response(
     // Optional grammar sampler for structured JSON output
     let mut grammar_sampler = if use_json_grammar {
         let vocab: Vec<String> = (0..config.vocab_size as u32)
-            .map(|id| {
-                tokenizer
-                    .get_token(id)
-                    .unwrap_or("")
-                    .to_string()
-            })
+            .map(|id| tokenizer.get_token(id).unwrap_or("").to_string())
             .collect();
         Some(GrammarSampler::new(
             Grammar::Json(crate::sampling::grammar::JsonGrammar {
@@ -805,7 +789,7 @@ async fn generate_response(
             all_tokens.push(next_token);
             completion_tokens += 1;
 
-            if grammar_sampler.as_ref().map_or(false, |gs| gs.is_complete()) {
+            if grammar_sampler.as_ref().is_some_and(|gs| gs.is_complete()) {
                 break;
             }
         } else {

@@ -32,9 +32,12 @@ pub struct DeltaNetConfig {
 /// Beta/alpha projection: combined or separate (Qwen3.5 uses separate tensors).
 pub enum BetaAlphaProjection {
     /// Combined beta+alpha projection (Qwen3Next DeltaNet): [hidden_size, 2 * num_v_heads]
-    Combined(Linear),
+    Combined(Box<Linear>),
     /// Separate beta and alpha projections (Qwen3.5): each [hidden_size, num_v_heads]
-    Separate { beta: Linear, alpha: Linear },
+    Separate {
+        beta: Box<Linear>,
+        alpha: Box<Linear>,
+    },
 }
 
 /// Gated DeltaNet layer for recurrent (non-attention) layers.
@@ -123,9 +126,7 @@ impl RecurrentState {
                                 ssm_state: vec![0.0; ssm_len],
                             })
                         }
-                        RecurrentConfig::Mamba(c) => {
-                            RecurrentLayerState::Mamba(MambaState::new(c))
-                        }
+                        RecurrentConfig::Mamba(c) => RecurrentLayerState::Mamba(MambaState::new(c)),
                     })
                 } else {
                     None
@@ -345,11 +346,7 @@ impl DeltaNetLayer {
     /// for the final tap (ks-1). The state is updated AFTER the convolution.
     ///
     /// Conv weight layout (GGML): [kernel_size, channels] → data[ch * kernel_size + ki]
-    fn apply_conv1d(
-        &self,
-        qkv: &[f32],
-        state: &mut DeltaNetState,
-    ) -> ModelResult<Vec<f32>> {
+    fn apply_conv1d(&self, qkv: &[f32], state: &mut DeltaNetState) -> ModelResult<Vec<f32>> {
         let cfg = &self.config;
         let channels = cfg.qkv_dim;
         let ks = cfg.conv_kernel;
@@ -409,11 +406,7 @@ fn sigmoid(x: f32) -> f32 {
 
 #[inline]
 fn softplus(x: f32) -> f32 {
-    if x > 20.0 {
-        x
-    } else {
-        (1.0 + x.exp()).ln()
-    }
+    if x > 20.0 { x } else { (1.0 + x.exp()).ln() }
 }
 
 fn l2_normalize_inplace(v: &mut [f32], eps: f32) {
@@ -459,6 +452,9 @@ mod tests {
         let data = vec![1.0, 2.0, 3.0, 4.0]; // 2 heads, dim=2
         let out = repeat_tile(&data, 2, 2, 3); // tile 3x → 6 heads
         // Tiled: [h0, h1, h0, h1, h0, h1]
-        assert_eq!(out, vec![1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(
+            out,
+            vec![1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 4.0]
+        );
     }
 }

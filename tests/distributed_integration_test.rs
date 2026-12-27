@@ -11,12 +11,12 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use llama_gguf::distributed::ShardServer;
 use llama_gguf::distributed::proto::shard_service_client::ShardServiceClient;
 use llama_gguf::distributed::proto::{
     ConfigureRequest, ForwardRequest, HealthRequest, LayerData, NamedTensor, ResetRequest,
 };
 use llama_gguf::distributed::tensor_transfer::{tensor_from_proto, tensor_to_proto};
-use llama_gguf::distributed::ShardServer;
 use llama_gguf::tensor::{DType, Tensor};
 
 const HIDDEN_SIZE: usize = 32;
@@ -47,7 +47,9 @@ async fn start_shard(name: &str, port: u16) -> tokio::task::JoinHandle<()> {
 /// Create a synthetic tensor with deterministic values for testing.
 fn make_weight(shape: Vec<usize>, seed: f32) -> Tensor {
     let numel: usize = shape.iter().product();
-    let data: Vec<f32> = (0..numel).map(|i| (i as f32 * 0.001 + seed) * 0.01).collect();
+    let data: Vec<f32> = (0..numel)
+        .map(|i| (i as f32 * 0.001 + seed) * 0.01)
+        .collect();
     Tensor::from_f32(&data, shape).unwrap()
 }
 
@@ -131,7 +133,10 @@ fn make_layer_data(layer_idx: u32) -> LayerData {
 }
 
 /// Wait for a shard server to become available.
-async fn wait_for_shard(addr: &str, timeout: Duration) -> ShardServiceClient<tonic::transport::Channel> {
+async fn wait_for_shard(
+    addr: &str,
+    timeout: Duration,
+) -> ShardServiceClient<tonic::transport::Channel> {
     let start = std::time::Instant::now();
     loop {
         if start.elapsed() > timeout {
@@ -259,7 +264,10 @@ async fn test_shard_load_and_forward() {
     // Output should be different from input (layers transform it)
     let output_data = output.as_f32().unwrap();
     let input_data = hidden.as_f32().unwrap();
-    assert_ne!(output_data, input_data, "forward pass should transform the hidden state");
+    assert_ne!(
+        output_data, input_data,
+        "forward pass should transform the hidden state"
+    );
 }
 
 #[tokio::test]
@@ -270,10 +278,8 @@ async fn test_two_shard_pipeline() {
     let _handle1 = start_shard("shard-0", port1).await;
     let _handle2 = start_shard("shard-1", port2).await;
 
-    let mut client1 =
-        wait_for_shard(&format!("127.0.0.1:{}", port1), Duration::from_secs(5)).await;
-    let mut client2 =
-        wait_for_shard(&format!("127.0.0.1:{}", port2), Duration::from_secs(5)).await;
+    let mut client1 = wait_for_shard(&format!("127.0.0.1:{}", port1), Duration::from_secs(5)).await;
+    let mut client2 = wait_for_shard(&format!("127.0.0.1:{}", port2), Duration::from_secs(5)).await;
 
     // Configure both shards
     let base_config = ConfigureRequest {
@@ -411,7 +417,11 @@ async fn test_kv_cache_reset() {
     assert!(fwd1.success);
 
     // Reset KV cache
-    let reset_resp = client.reset_kv_cache(ResetRequest {}).await.unwrap().into_inner();
+    let reset_resp = client
+        .reset_kv_cache(ResetRequest {})
+        .await
+        .unwrap()
+        .into_inner();
     assert!(reset_resp.success);
 
     // Forward at position 0 again should give the same result
@@ -468,5 +478,8 @@ async fn test_load_before_configure_fails() {
     let stream = futures::stream::iter(vec![make_layer_data(0)]);
     let result = client.load_layers(stream).await;
 
-    assert!(result.is_err(), "loading layers without configuration should fail");
+    assert!(
+        result.is_err(),
+        "loading layers without configuration should fail"
+    );
 }

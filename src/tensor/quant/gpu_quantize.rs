@@ -51,7 +51,7 @@ pub fn quantize_cpu_fallback(input: &Tensor, format: GpuQuantFormat) -> BackendR
 
     let quantized_bytes = match format {
         GpuQuantFormat::Q8_0 => {
-            use crate::tensor::quant::{quantize_q8_0, BlockQ8_0};
+            use crate::tensor::quant::{BlockQ8_0, quantize_q8_0};
             let n_blocks = n_elements / 32;
             let mut output = Vec::with_capacity(n_blocks * BlockQ8_0::TYPE_SIZE);
             for i in 0..n_blocks {
@@ -64,7 +64,7 @@ pub fn quantize_cpu_fallback(input: &Tensor, format: GpuQuantFormat) -> BackendR
             output
         }
         GpuQuantFormat::Q4K => {
-            use crate::tensor::quant::{quantize_q4_k, BlockQ4K};
+            use crate::tensor::quant::{BlockQ4K, quantize_q4_k};
             let n_blocks = n_elements / 256;
             let mut output = Vec::with_capacity(n_blocks * BlockQ4K::TYPE_SIZE);
             for i in 0..n_blocks {
@@ -77,7 +77,7 @@ pub fn quantize_cpu_fallback(input: &Tensor, format: GpuQuantFormat) -> BackendR
             output
         }
         GpuQuantFormat::Q6K => {
-            use crate::tensor::quant::{quantize_q6_k, BlockQ6K};
+            use crate::tensor::quant::{BlockQ6K, quantize_q6_k};
             let n_blocks = n_elements / 256;
             let mut output = Vec::with_capacity(n_blocks * BlockQ6K::TYPE_SIZE);
             for i in 0..n_blocks {

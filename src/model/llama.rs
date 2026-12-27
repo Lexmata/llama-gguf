@@ -13,10 +13,10 @@ use crate::backend::Backend;
 use crate::tensor::{DType, Tensor};
 
 use super::config::ModelConfig;
+use super::deltanet::DeltaNetConfig;
 use super::deltanet::RecurrentConfig;
 use super::error::{ModelError, ModelResult};
 use super::layers::{Linear, NormLayer, TransformerLayer};
-use super::deltanet::DeltaNetConfig;
 use super::{Architecture, InferenceContext, Model};
 
 /// LLaMA model implementation
@@ -61,8 +61,7 @@ impl LlamaModel {
         let has_recurrent = recurrent_mask.iter().any(|&r| r);
 
         let recurrent_config = if has_recurrent && config.has_ssm() {
-            let is_mamba =
-                matches!(architecture, Architecture::Mamba | Architecture::Mamba2);
+            let is_mamba = matches!(architecture, Architecture::Mamba | Architecture::Mamba2);
             Some(if is_mamba {
                 RecurrentConfig::Mamba(super::mamba::MambaConfig {
                     d_inner: config.ssm_d_inner,
@@ -111,12 +110,7 @@ impl LlamaModel {
     /// Create an InferenceContext appropriate for this model (with recurrent state if needed).
     pub fn create_context(&self, backend: Arc<dyn Backend>) -> InferenceContext {
         if let Some(ref rc) = self.recurrent_config {
-            InferenceContext::new_with_recurrent(
-                &self.config,
-                backend,
-                &self.recurrent_mask,
-                rc,
-            )
+            InferenceContext::new_with_recurrent(&self.config, backend, &self.recurrent_mask, rc)
         } else {
             InferenceContext::new(&self.config, backend)
         }
@@ -344,13 +338,21 @@ impl Model for LlamaModel {
                 )?;
             }
 
-            if std::env::var("LLAMA_DEBUG").is_ok() && ctx.position == 0 && (layer_idx < 4 || layer_idx == 31) {
+            if std::env::var("LLAMA_DEBUG").is_ok()
+                && ctx.position == 0
+                && (layer_idx < 4 || layer_idx == 31)
+            {
                 let h = hiddens.last().unwrap().as_f32().unwrap();
                 let n = h.len().min(8);
                 let is_rec = layer.is_recurrent();
                 let rms: f32 = h.iter().map(|x| x * x).sum::<f32>() / h.len() as f32;
-                eprintln!("[DBG] layer {} ({}): rms={:.6} first8={:?}", layer_idx,
-                    if is_rec { "deltanet" } else { "attn" }, rms.sqrt(), &h[..n]);
+                eprintln!(
+                    "[DBG] layer {} ({}): rms={:.6} first8={:?}",
+                    layer_idx,
+                    if is_rec { "deltanet" } else { "attn" },
+                    rms.sqrt(),
+                    &h[..n]
+                );
             }
         }
 

@@ -1518,7 +1518,8 @@ pub fn attention_cached(
             let mut scores = vec![0.0f32; kv_len];
 
             for (kv_pos, score) in scores.iter_mut().enumerate() {
-                let k_vec = &k_data[k_base + kv_pos * head_dim..k_base + kv_pos * head_dim + head_dim];
+                let k_vec =
+                    &k_data[k_base + kv_pos * head_dim..k_base + kv_pos * head_dim + head_dim];
                 *score = super::simd::dot_f32(q_vec, k_vec) * scale;
             }
 
@@ -1527,7 +1528,8 @@ pub fn attention_cached(
             out_vec.fill(0.0);
             for (kv_pos, &score_val) in scores.iter().enumerate() {
                 if score_val > 1e-8 {
-                    let v_vec = &v_data[v_base + kv_pos * head_dim..v_base + kv_pos * head_dim + head_dim];
+                    let v_vec =
+                        &v_data[v_base + kv_pos * head_dim..v_base + kv_pos * head_dim + head_dim];
                     super::simd::axpy_f32(score_val, v_vec, out_vec);
                 }
             }

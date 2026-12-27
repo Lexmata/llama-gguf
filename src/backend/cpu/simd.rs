@@ -377,12 +377,11 @@ pub fn axpy_f32(alpha: f32, x: &[f32], y: &mut [f32]) {
         unsafe {
             axpy_f32_neon(alpha, x, y);
         }
-        return;
     }
 
-    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
-    for i in 0..x.len() {
-        y[i] += alpha * x[i];
+    #[cfg(not(target_arch = "aarch64"))]
+    for (yi, &xi) in y.iter_mut().zip(x) {
+        *yi += alpha * xi;
     }
 }
 
@@ -613,13 +612,11 @@ pub fn silu_mul_inplace(gate: &mut [f32], up: &[f32]) {
         unsafe {
             silu_mul_inplace_neon(gate, up);
         }
-        return;
     }
 
-    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
-    for i in 0..gate.len() {
-        let x = gate[i];
-        gate[i] = x / (1.0 + (-x).exp()) * up[i];
+    #[cfg(not(target_arch = "aarch64"))]
+    for (g, &u) in gate.iter_mut().zip(up) {
+        *g = *g / (1.0 + (-*g).exp()) * u;
     }
 }
 
@@ -1110,20 +1107,17 @@ pub fn dot_q6_k(weights: &[BlockQ6K], x: &[f32]) -> f32 {
             for l in 0..32 {
                 let is = l / 16;
 
-                let q1 = ((block.ql[ql_base + l] & 0x0F)
-                    | ((block.qh[qh_base + l] & 0x03) << 4)) as i32
+                let q1 = ((block.ql[ql_base + l] & 0x0F) | ((block.qh[qh_base + l] & 0x03) << 4))
+                    as i32
                     - 32;
                 let q2 = ((block.ql[ql_base + l + 32] & 0x0F)
-                    | (((block.qh[qh_base + l] >> 2) & 0x03) << 4))
-                    as i32
+                    | (((block.qh[qh_base + l] >> 2) & 0x03) << 4)) as i32
                     - 32;
                 let q3 = ((block.ql[ql_base + l] >> 4)
-                    | (((block.qh[qh_base + l] >> 4) & 0x03) << 4))
-                    as i32
+                    | (((block.qh[qh_base + l] >> 4) & 0x03) << 4)) as i32
                     - 32;
                 let q4 = ((block.ql[ql_base + l + 32] >> 4)
-                    | (((block.qh[qh_base + l] >> 6) & 0x03) << 4))
-                    as i32
+                    | (((block.qh[qh_base + l] >> 6) & 0x03) << 4)) as i32
                     - 32;
 
                 let out_base = n * 128;
@@ -1394,14 +1388,46 @@ unsafe fn dot_sign_bits_avx2(values: &[f32], bits: &[u64], count: usize) -> f32 
         while bit_idx + 8 <= n && pos + 8 <= count {
             let v = _mm256_loadu_ps(values.as_ptr().add(pos));
             let sign_vec = _mm256_set_ps(
-                if (word >> (bit_idx + 7)) & 1 == 1 { 1.0 } else { -1.0 },
-                if (word >> (bit_idx + 6)) & 1 == 1 { 1.0 } else { -1.0 },
-                if (word >> (bit_idx + 5)) & 1 == 1 { 1.0 } else { -1.0 },
-                if (word >> (bit_idx + 4)) & 1 == 1 { 1.0 } else { -1.0 },
-                if (word >> (bit_idx + 3)) & 1 == 1 { 1.0 } else { -1.0 },
-                if (word >> (bit_idx + 2)) & 1 == 1 { 1.0 } else { -1.0 },
-                if (word >> (bit_idx + 1)) & 1 == 1 { 1.0 } else { -1.0 },
-                if (word >> bit_idx) & 1 == 1 { 1.0 } else { -1.0 },
+                if (word >> (bit_idx + 7)) & 1 == 1 {
+                    1.0
+                } else {
+                    -1.0
+                },
+                if (word >> (bit_idx + 6)) & 1 == 1 {
+                    1.0
+                } else {
+                    -1.0
+                },
+                if (word >> (bit_idx + 5)) & 1 == 1 {
+                    1.0
+                } else {
+                    -1.0
+                },
+                if (word >> (bit_idx + 4)) & 1 == 1 {
+                    1.0
+                } else {
+                    -1.0
+                },
+                if (word >> (bit_idx + 3)) & 1 == 1 {
+                    1.0
+                } else {
+                    -1.0
+                },
+                if (word >> (bit_idx + 2)) & 1 == 1 {
+                    1.0
+                } else {
+                    -1.0
+                },
+                if (word >> (bit_idx + 1)) & 1 == 1 {
+                    1.0
+                } else {
+                    -1.0
+                },
+                if (word >> bit_idx) & 1 == 1 {
+                    1.0
+                } else {
+                    -1.0
+                },
             );
             acc = _mm256_fmadd_ps(v, sign_vec, acc);
             bit_idx += 8;
@@ -1409,7 +1435,11 @@ unsafe fn dot_sign_bits_avx2(values: &[f32], bits: &[u64], count: usize) -> f32 
         }
         // Scalar tail
         while bit_idx < n && pos < count {
-            let sign = if (word >> bit_idx) & 1 == 1 { 1.0f32 } else { -1.0f32 };
+            let sign = if (word >> bit_idx) & 1 == 1 {
+                1.0f32
+            } else {
+                -1.0f32
+            };
             scalar_tail += values[pos] * sign;
             bit_idx += 1;
             pos += 1;
@@ -1427,6 +1457,7 @@ unsafe fn dot_sign_bits_neon(values: &[f32], bits: &[u64], count: usize) -> f32 
     let ones = vdupq_n_f32(1.0);
     let neg_ones = vdupq_n_f32(-1.0);
     let mut acc = vdupq_n_f32(0.0);
+    let mut tail = 0.0f32;
     let mut pos = 0;
 
     for &word in bits.iter() {
@@ -1439,10 +1470,26 @@ unsafe fn dot_sign_bits_neon(values: &[f32], bits: &[u64], count: usize) -> f32 
         while bit_idx + 4 <= n && pos + 4 <= count {
             let v = vld1q_f32(values.as_ptr().add(pos));
             let mask: [u32; 4] = [
-                if (word >> bit_idx) & 1 == 1 { 0xFFFFFFFF } else { 0 },
-                if (word >> (bit_idx + 1)) & 1 == 1 { 0xFFFFFFFF } else { 0 },
-                if (word >> (bit_idx + 2)) & 1 == 1 { 0xFFFFFFFF } else { 0 },
-                if (word >> (bit_idx + 3)) & 1 == 1 { 0xFFFFFFFF } else { 0 },
+                if (word >> bit_idx) & 1 == 1 {
+                    0xFFFFFFFF
+                } else {
+                    0
+                },
+                if (word >> (bit_idx + 1)) & 1 == 1 {
+                    0xFFFFFFFF
+                } else {
+                    0
+                },
+                if (word >> (bit_idx + 2)) & 1 == 1 {
+                    0xFFFFFFFF
+                } else {
+                    0
+                },
+                if (word >> (bit_idx + 3)) & 1 == 1 {
+                    0xFFFFFFFF
+                } else {
+                    0
+                },
             ];
             let mask_v = vld1q_u32(mask.as_ptr());
             let signs = vbslq_f32(mask_v, ones, neg_ones);
@@ -1451,13 +1498,16 @@ unsafe fn dot_sign_bits_neon(values: &[f32], bits: &[u64], count: usize) -> f32 
             pos += 4;
         }
         while bit_idx < n && pos < count {
-            let sign = if (word >> bit_idx) & 1 == 1 { 1.0f32 } else { -1.0f32 };
-            let sv = vdupq_n_f32(values[pos] * sign);
-            acc = vaddq_f32(acc, sv);
+            let sign = if (word >> bit_idx) & 1 == 1 {
+                1.0f32
+            } else {
+                -1.0f32
+            };
+            tail += values[pos] * sign;
             bit_idx += 1;
             pos += 1;
         }
     }
 
-    vaddvq_f32(acc)
+    vaddvq_f32(acc) + tail
 }

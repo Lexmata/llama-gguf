@@ -165,7 +165,10 @@ async fn test_create_table_hybrid() {
     assert!(id > 0);
 
     let keyword_results = store.search_keyword("relational database", 10, None).await;
-    assert!(keyword_results.is_ok(), "keyword search should work on hybrid table");
+    assert!(
+        keyword_results.is_ok(),
+        "keyword search should work on hybrid table"
+    );
 
     drop_table(&store, table).await;
 }
@@ -311,7 +314,13 @@ async fn test_batch_insert() {
     store.create_table().await.expect("create_table");
 
     let docs: Vec<NewDocument> = (0..150)
-        .map(|i| make_doc(&format!("Document number {}", i), i, Some(json!({"idx": i}))))
+        .map(|i| {
+            make_doc(
+                &format!("Document number {}", i),
+                i,
+                Some(json!({"idx": i})),
+            )
+        })
         .collect();
 
     let ids = store.insert_batch(docs).await.expect("batch insert");
@@ -532,18 +541,17 @@ async fn test_search_with_exists_filter() {
     store.create_table().await.expect("create_table");
 
     store
-        .insert(make_doc(
-            "With tag",
-            1,
-            Some(json!({"tag": "important"})),
-        ))
+        .insert(make_doc("With tag", 1, Some(json!({"tag": "important"}))))
         .await
         .unwrap();
     store
         .insert(make_doc("Without tag", 2, Some(json!({"other": true}))))
         .await
         .unwrap();
-    store.insert(make_doc("No metadata", 3, None)).await.unwrap();
+    store
+        .insert(make_doc("No metadata", 3, None))
+        .await
+        .unwrap();
 
     let filter = MetadataFilter::exists("tag");
     let results = store
@@ -730,7 +738,10 @@ async fn test_hybrid_search() {
         .await
         .expect("hybrid search");
 
-    assert!(!hybrid_results.is_empty(), "hybrid search should return results");
+    assert!(
+        !hybrid_results.is_empty(),
+        "hybrid search should return results"
+    );
     // All results should have fused scores
     for doc in &hybrid_results {
         assert!(doc.score.is_some());
@@ -865,10 +876,7 @@ async fn test_set_hnsw_ef_search() {
     store.create_table().await.expect("create_table");
 
     // Should not error
-    store
-        .set_hnsw_ef_search(200)
-        .await
-        .expect("set ef_search");
+    store.set_hnsw_ef_search(200).await.expect("set ef_search");
 
     drop_table(&store, table).await;
 }
@@ -909,8 +917,7 @@ async fn test_context_builder() {
     assert!(context_with_scores.contains("["));
 
     // Build prompt
-    let prompt = RagContextBuilder::new(results.clone())
-        .build_prompt("What are the chunks about?");
+    let prompt = RagContextBuilder::new(results.clone()).build_prompt("What are the chunks about?");
     assert!(prompt.contains("Question:"));
     assert!(prompt.contains("Context chunk"));
 

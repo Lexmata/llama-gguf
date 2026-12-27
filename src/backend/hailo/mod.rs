@@ -1,8 +1,8 @@
 #[cfg(feature = "hailo")]
-pub(crate) mod context;
+pub(crate) mod compiler;
 pub mod config;
 #[cfg(feature = "hailo")]
-pub(crate) mod compiler;
+pub(crate) mod context;
 #[cfg(feature = "hailo")]
 pub mod gpu_only;
 
@@ -12,9 +12,9 @@ use crate::tensor::{DType, Tensor};
 pub use config::{HailoConfig, HailoQuantization, HefManifest};
 
 #[cfg(feature = "hailo")]
-pub use context::{check_device_available, HailoContext};
-#[cfg(feature = "hailo")]
 pub use compiler::{check_cache, model_config_hash, resolve_hef_path};
+#[cfg(feature = "hailo")]
+pub use context::{HailoContext, check_device_available};
 
 pub struct HailoBackend {
     _config: HailoConfig,

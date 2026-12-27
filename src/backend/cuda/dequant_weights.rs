@@ -378,10 +378,7 @@ pub fn upload_model_weights(
                 )?;
                 store.upload(&format!("blk.{}.ssm_a", i), &dn.ssm_a)?;
                 store.upload(&format!("blk.{}.ssm_dt.bias", i), &dn.ssm_dt_bias)?;
-                store.upload(
-                    &format!("blk.{}.ssm_norm.weight", i),
-                    &dn.ssm_norm.weight,
-                )?;
+                store.upload(&format!("blk.{}.ssm_norm.weight", i), &dn.ssm_norm.weight)?;
             }
         }
 
@@ -399,10 +396,7 @@ pub fn upload_model_weights(
                 pan.weight(),
             )?;
             if let Some(bias) = pan.bias() {
-                store.upload(
-                    &format!("blk.{}.post_attention_norm.bias", i),
-                    bias,
-                )?;
+                store.upload(&format!("blk.{}.post_attention_norm.bias", i), bias)?;
             }
         }
 
