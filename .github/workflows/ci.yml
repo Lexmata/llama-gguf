@@ -85,6 +85,20 @@ jobs:
     name: Features (${{ matrix.name }})
     needs: check
     runs-on: ubuntu-latest
+    # Database the rag integration tests connect to by default
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: testpass
+          POSTGRES_DB: ragtest
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     strategy:
       fail-fast: false
       matrix:
@@ -134,6 +148,8 @@ jobs:
       - name: Test
         env:
           CARGO_ARGS: ${{ matrix.cargo_args }}
+          # The rag integration tests share one database
+          RUST_TEST_THREADS: 1
         run: cargo test $CARGO_ARGS
 
   vulkan:
