@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On ARM, the TurboQuant sign-bit dot product counted the last 1 to 3 values four times
+- The `dx12` feature compiles again
 - x86-64 CPUs without AVX2 skipped the scaled-add and SiLU steps; they now run the scalar version
 
 ## [0.12.0] - 2026-03-05

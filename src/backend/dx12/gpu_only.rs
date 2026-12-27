@@ -519,7 +519,7 @@ impl Dx12GpuInference {
             BufRef::HiddenNorm,
         )?;
 
-        if matches!(self.layers[layer_idx].attn_layer, AttentionLayer::Mamba) {
+        if matches!(&self.layers[layer_idx].attn_layer, AttentionLayer::Mamba(_)) {
             return Err(BackendError::OperationFailed(
                 "Mamba SSM not yet supported on DX12 GPU".into(),
             ));
@@ -1375,6 +1375,7 @@ fn upload_layer_weights(
     }
 
     match &layer.ffn_layer {
+        FfnLayer::Identity => {}
         FfnLayer::Dense(ffn) => {
             store.upload_auto(
                 ctx,

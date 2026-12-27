@@ -1457,6 +1457,7 @@ unsafe fn dot_sign_bits_neon(values: &[f32], bits: &[u64], count: usize) -> f32 
     let ones = vdupq_n_f32(1.0);
     let neg_ones = vdupq_n_f32(-1.0);
     let mut acc = vdupq_n_f32(0.0);
+    let mut tail = 0.0f32;
     let mut pos = 0;
 
     for &word in bits.iter() {
@@ -1502,12 +1503,11 @@ unsafe fn dot_sign_bits_neon(values: &[f32], bits: &[u64], count: usize) -> f32 
             } else {
                 -1.0f32
             };
-            let sv = vdupq_n_f32(values[pos] * sign);
-            acc = vaddq_f32(acc, sv);
+            tail += values[pos] * sign;
             bit_idx += 1;
             pos += 1;
         }
     }
 
-    vaddvq_f32(acc)
+    vaddvq_f32(acc) + tail
 }
